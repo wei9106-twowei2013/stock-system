@@ -70,6 +70,9 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .chip b{font-weight:700;margin-left:4px;color:var(--ink)}
 .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
 .chip.on b{color:#fff}
+.subchips{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;margin-left:6px;padding-left:12px;border-left:2px solid var(--line)} .subchips>span{font-size:13px;color:var(--muted)}
+.grp{margin-bottom:24px} .ghead{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);flex-wrap:wrap} .ghead h3{margin:0;overflow-wrap:anywhere} .ghead .num{color:var(--muted);font-size:14px}
+.card.gone .pic{filter:grayscale(1);opacity:.65}
 .chip.late b{color:var(--late)} .chip.late.on b{color:#fff}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:14px 0}
 .tools select{width:auto}
@@ -180,7 +183,7 @@ button.pic{border:0;padding:0;position:relative}
   .crow{grid-template-columns:36px 1fr 1fr} .crow .w3{grid-column:1/-1}
 }
 @media (max-width:760px){
-  .view{grid-template-columns:1fr;gap:12px} .view .bigpic{height:46vh} .view .bigpic img{max-height:46vh}
+  .subchips{margin-left:0;padding-left:0;border-left:0;flex-basis:100%} .view{grid-template-columns:1fr;gap:12px} .view .bigpic{height:46vh} .view .bigpic img{max-height:46vh}
 }
 @media (max-width:640px){
   main{padding:16px 14px 120px} header.top{padding:10px 14px} .who{display:none}
@@ -434,7 +437,7 @@ function memStore() {
 let items = [], cats = DEFAULT_CATS, notices = [], unsubs = [], isDemo = false, me = '', view = 'list';
 const sel = new Set();
 const SORTS = { code: '編號（小到大）', size: '第一個尺寸（小到大）', status: '在庫 → 離庫', old: '加入日期（舊到新）', new: '加入日期（新到舊）', due: '歸還日（近到遠）' };
-const F0 = { st: 'active', cat: '', q: '' }; let filt = { ...F0, sort: 'code' }, limit = 60, picking = false, lastPick = null;
+const F0 = { st: 'all', cat: '', q: '' }; let filt = { ...F0, sort: 'code' }, limit = 60, picking = false, lastPick = null;
 try { const v = localStorage.getItem('stock-sort'); if (SORTS[v]) filt.sort = v; } catch {}
 let rows = [], impBusy = false;
 const catOf = id => cats.find(c => c.id === id) || { id, name: '未分類', prefix: '物', mode: 'box' };
@@ -516,8 +519,11 @@ function buildList() {
   $('#fQ').oninput = e => { filt.q = e.target.value; limit = 60; drawList(); };
   $('#fSort').onchange = e => { filt.sort = e.target.value; try { localStorage.setItem('stock-sort', filt.sort); } catch {} drawList(); };
 }
-const stOk = (i, s) => s === 'active' ? i.status !== 'out' : s === 'late' ? isLate(i) : i.status === s;
+const stOk = (i, s) => s === 'all' ? true : s === 'away' ? i.status !== 'in' : s === 'late' ? isLate(i) : i.status === s;
 const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
+/* 出庫的物件依用途和展覽分組 */
+const grouped = () => ['away','perm','temp','late','out'].includes(filt.st);
+const groupOf = i => i.status === 'out' ? '已移出：' + (i.removed?.reason || '未註明') : (i.status === 'temp' ? '特展：' : '常設展：') + (i.use?.exhibition || '未註明');
 function filtered() {
   const q = filt.q.normalize('NFKC').toLowerCase().replace(/(\d)\s*[×*x]\s*(?=\d)/g, '$1x').replace(/(\d)\s*\(?h\)?(?=\s|$)/g, '$1').split(/\s+/).filter(Boolean);
   const r = items.filter(i => stOk(i, filt.st) && (!filt.cat || i.cat === filt.cat) && q.every(w => hay(i).includes(w)));
@@ -525,7 +531,7 @@ function filtered() {
   const code = (a, b) => ci(a) - ci(b) || (a.code || '').localeCompare(b.code || '', 'zh-Hant', { numeric: true });
   const first = i => i.inch ? i.inch * 2.54 : i.l ?? Infinity, cmp = (x, y) => x === y ? 0 : x < y ? -1 : 1;
   const so = { in: 0, temp: 1, perm: 2, out: 3 };
-  return r.sort({
+  r.sort({
     code,
     size: (a, b) => cmp(first(a), first(b)) || cmp(a.w ?? Infinity, b.w ?? Infinity) || cmp(a.h ?? Infinity, b.h ?? Infinity) || code(a, b),
     status: (a, b) => so[a.status] - so[b.status] || code(a, b),
@@ -533,6 +539,13 @@ function filtered() {
     new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || code(a, b),
     due: (a, b) => (a.use?.due || '9999').localeCompare(b.use?.due || '9999') || code(a, b)
   }[filt.sort]);
+  if (grouped()) { const o = { temp: 0, perm: 1, out: 2 }; r.sort((a, b) => o[a.status] - o[b.status] || groupOf(a).localeCompare(groupOf(b), 'zh-Hant')); }
+  return r;
+}
+function gridHtml(all) {
+  const r = all.slice(0, limit); if (!grouped()) return `<div class="grid">${r.map(card).join('')}</div>`;
+  const g = new Map(); for (const i of r) { const k = groupOf(i); g.has(k) ? g.get(k).push(i) : g.set(k, [i]); }
+  return [...g].map(([k, l]) => { const ids = all.filter(i => groupOf(i) === k).map(i => i.id); return `<section class="grp"><div class="ghead"><h3>${esc(k)}</h3><span class="num">${ids.length} 件</span><button class="btn sm" data-a="selgroup" data-ids="${ids}">選取這組</button></div><div class="grid">${l.map(card).join('')}</div></section>`; }).join('');
 }
 function drawSelRow() {
   const b = $('#selrow'); if (!b) return; const r = filtered(), n = r.filter(i => sel.has(i.id)).length;
@@ -550,15 +563,16 @@ function pick(id, on, range) { // range：從上次點的那件選到這件
 function drawList() {
   if (!$('#fSt')) return;
   const n = s => items.filter(i => stOk(i, s)).length;
-  $('#fSt').innerHTML = [['active','全部'],['in','在庫'],['perm','常設展'],['temp','特展'],['late','逾期未歸'],['out','已移出']].map(([k, t]) => `<button class="chip ${k === 'late' && n(k) ? 'late' : ''} ${filt.st === k ? 'on' : ''}" aria-pressed="${filt.st === k}" data-a="fst" data-v="${k}">${t}<b class="num">${n(k)}</b></button>`).join('');
+  const chip = ([k, t]) => `<button class="chip ${k === 'late' && n(k) ? 'late' : ''} ${filt.st === k ? 'on' : ''}" aria-pressed="${filt.st === k}" data-a="fst" data-v="${k}">${t}<b class="num">${n(k)}</b></button>`;
+  $('#fSt').innerHTML = [['all','全部'],['in','在庫'],['away','出庫']].map(chip).join('') + '<span class="subchips" role="group" aria-label="出庫分類"><span>出庫分類</span>' + [['temp','特展'],['perm','常設展'],['late','逾期未歸'],['out','已移出']].map(chip).join('') + '</span>';
   $('#fCat').innerHTML = [{ id: '', name: '所有品項' }, ...cats].map(c => `<button class="chip ${filt.cat === c.id ? 'on' : ''}" aria-pressed="${filt.cat === c.id}" data-a="fcat" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('');
   const r = filtered();
   $('#listOut').innerHTML = !items.length ? `<div class="empty">還沒有任何庫存。放入照片後，系統會依檔名建立資料。<br><button class="btn primary" data-a="view" data-v="import">放入照片</button></div>`
     : !r.length ? '<div class="empty">沒有符合條件的物件。</div>'
-    : `<div class="grid">${r.slice(0, limit).map(card).join('')}</div>${r.length > limit ? `<button class="btn more" data-a="more">再顯示 ${Math.min(60, r.length - limit)} 件</button>` : ''}`;
+    : `${gridHtml(r)}${r.length > limit ? `<button class="btn more" data-a="more">再顯示 ${Math.min(60, r.length - limit)} 件</button>` : ''}`;
   drawSelRow(); if (view === 'list') drawSel();
 }
-const card = i => `<article class="card ${sel.has(i.id) ? 'sel' : ''}"><button class="open" data-a="open" data-id="${i.id}"><div class="pic">${thumb(i)}</div><div class="info"><div class="top1"><span>${esc(catOf(i.cat).name)}</span><span class="num">${esc(i.code)}</span></div><div class="dim">${dimText(i)}</div>${stTag(i)}<div class="sub">${esc(useText(i))}</div>${fromText(i)}${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div></button><label class="pick"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="選取 ${esc(i.code)}"></label></article>`;
+const card = i => `<article class="card ${sel.has(i.id) ? 'sel' : ''} ${i.status === 'out' ? 'gone' : ''}"><button class="open" data-a="open" data-id="${i.id}"><div class="pic">${thumb(i)}</div><div class="info"><div class="top1"><span>${esc(catOf(i.cat).name)}</span><span class="num">${esc(i.code)}</span></div><div class="dim">${dimText(i)}</div>${stTag(i)}<div class="sub">${esc(useText(i))}</div>${fromText(i)}${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div></button><label class="pick"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="選取 ${esc(i.code)}"></label></article>`;
 function drawSel() {
   const b = $('#selbar'); if (view === 'import' || view === 'cats') return b.classList.add('hidden');
   const s = items.filter(i => sel.has(i.id)); b.classList.toggle('hidden', !s.length); if (!s.length) return;
@@ -777,7 +791,7 @@ function useDialog(ids, mode) { // use 選用／move 轉展／edit 修改
       const hs = [...(i.history || [])]; if (mode === 'edit') { const x = hs.findLastIndex(z => z.t === 'perm' || z.t === 'temp'); if (x >= 0) hs[x] = h; else hs.push(h); } else hs.push(h);
       return { status: kind, use, origin: g('origin') || (one ? '' : i.origin || ''), history: hs };
     });
-    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(mode === 'edit' ? '已儲存修改' : `${a.length} 件已出庫到「${use.exhibition}」`);
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(mode === 'edit' ? '已儲存修改' : `${a.length} 件已出庫到「${use.exhibition}」，可在「出庫」查看`);
   });
 }
 function backDialog(ids) {
@@ -807,7 +821,7 @@ function removeDialog(ids) {
       const hs = i.history || [];
       return use ? { status: kind, use, origin: i.use?.exhibition || i.origin || '', history: [...hs, { t: kind, date, due: use.due, exhibition: use.exhibition, person: '', by: me, note }] } : { status: 'out', use: null, removed: r, history: [...hs, { t: 'out', by: me, ...r }] };
     });
-    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(use ? `${a.length} 件已出庫到「${use.exhibition}」` : `${a.length} 件已移出庫存`); });
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(use ? `${a.length} 件已出庫到「${use.exhibition}」，可在「出庫」查看` : `${a.length} 件已移出，可在「出庫」查看`); });
 }
 function editDialog(id) {
   const i = byIds(id)[0]; if (!i) return; let np = null;
@@ -852,6 +866,7 @@ const ACT = {
   addblank: () => { rows.unshift({ id: uid(), fileName: '', cat: $('#iCat').value, qty: 1, note: '', origin: '', touched: true }); drawRows(); }, rmrow: d => { rows = rows.filter(r => r.id !== d.id); drawRows(); }, clearrows: () => { rows = []; drawRows(); }, saveimp: saveImport,
   zoom: d => zoomRow(d.id), closezoom: (d, el) => { el.closest('.modal').remove(); drawRows(); },
   big: (d, el) => { const z = el.classList.toggle('zoomed'); if (z) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; } },
+  selgroup: d => { const l = d.ids.split(','), all = l.every(i => sel.has(i)); l.forEach(i => all ? sel.delete(i) : sel.add(i)); drawList(); },
   addcat: () => { draft.push({ id: 'c' + uid(), name: '', prefix: '', mode: 'box', keywords: '' }); drawCats(); $('.crow:last-child [data-k=name]').focus(); }, delcat: d => { draft.splice(d.i, 1); drawCats(); }, savecats: saveCats
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el, e); });
