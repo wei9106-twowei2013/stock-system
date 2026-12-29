@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>圖威庫存系統</title>
+<link rel="apple-touch-icon" href="icon-stock.png">
+<link rel="icon" type="image/png" href="icon-stock.png">
+<meta name="apple-mobile-web-app-title" content="圖威庫存">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1d2b29; --muted:#64736f; --line:#d9e2df; --bg:#f1f5f4; --paper:#fff;
+  --brand:#23695f; --brand-dark:#1a5149; --brand-soft:#e0eeeb;
+  --in:#23695f; --perm:#3d4f9e; --temp:#a35a0c; --late:#b93a34; --out:#6d7573;
+  --r-lg:14px; --r-sm:8px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Noto Sans TC','PingFang TC','Microsoft JhengHei',system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.hidden{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+h2{font-size:18px;margin:0 0 4px} h3{font-size:16px;margin:0 0 10px}
+.lead{color:var(--muted);margin:0 0 18px;font-size:14px;max-width:62ch}
+
+.btn{border:1px solid var(--line);background:var(--paper);padding:8px 14px;border-radius:var(--r-sm);font-weight:500;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--brand)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover:not(:disabled){background:var(--brand-dark)}
+.btn.danger{color:var(--late)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.sm{padding:4px 10px;font-size:13px}
+
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:14px;min-width:0}
+.field>label,.field>.lab{font-size:13px;color:var(--muted);font-weight:500}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 10px;background:#fff;width:100%;min-width:0}
+textarea{min-height:60px;resize:vertical}
+input[type=checkbox],input[type=radio]{accent-color:var(--brand);width:17px;height:17px;flex-shrink:0;margin:0}
+.check{display:flex;align-items:center;gap:8px;font-size:14px}
+.cols{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}
+.c3{display:grid;gap:0 10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+
+#loginView{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login-box{width:100%;max-width:360px;background:var(--paper);border-radius:var(--r-lg);padding:32px 28px;border:1px solid var(--line)}
+.login-box h1{font-size:22px;margin:0 0 4px}
+.login-box p{color:var(--muted);margin:0 0 24px;font-size:14px}
+.login-box .btn{width:100%}
+.login-box .btn+.msg{color:var(--late);font-size:13px;margin:10px 0;min-height:1.2em}
+
+header.top{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:10px 24px;background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header.top h1{font-size:17px;margin:0;white-space:nowrap}
+nav{display:flex;gap:2px;flex:1;overflow-x:auto}
+nav button{border:0;background:transparent;padding:7px 12px;border-radius:var(--r-sm);color:var(--muted);font-weight:500;white-space:nowrap}
+nav button.on{background:var(--brand-soft);color:var(--brand-dark);font-weight:700}
+.who{font-size:13px;color:var(--muted)}
+.banner{background:#fff4df;border-bottom:1px solid #ecd6a6;color:#6d4b0c;padding:9px 24px;font-size:14px}
+.banner.err{background:#fcecea;border-color:#efc5c1;color:#8a2a25}
+main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
+
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--paper);border-radius:18px;padding:4px 13px;font-size:14px;color:var(--muted)}
+.chip b{font-weight:700;margin-left:4px;color:var(--ink)}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.chip.on b{color:#fff}
+.chip.late b{color:var(--late)} .chip.late.on b{color:#fff}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:14px 0}
+.tools select{width:auto}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:14px}
+.card{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column}
+.card.sel{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.card .open{border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;flex:1;width:100%}
+.card .open:focus-visible{outline-offset:-3px}
+.pic{aspect-ratio:4/3;width:100%;background:#e6ecea;display:grid;place-items:center;color:var(--muted);font-size:13px;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.info{padding:10px 12px 12px;width:100%}
+.info .top1{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}
+.dim{font-weight:700;font-size:17px;line-height:1.35;margin:2px 0;font-variant-numeric:tabular-nums}
+.dim small{font-weight:500;font-size:12px;color:var(--muted)}
+.sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.pick{position:absolute;top:8px;left:8px;background:rgba(255,255,255,.94);border-radius:8px;padding:8px;display:flex;cursor:pointer}
+.st{display:inline-block;font-size:12px;padding:1px 9px;border-radius:10px;font-weight:500;color:#fff;margin:5px 0 3px}
+.s-in{background:var(--brand-soft);color:var(--brand-dark)} .s-perm{background:var(--perm)} .s-temp{background:var(--temp)} .s-late{background:var(--late)} .s-out{background:var(--out)}
+.empty{padding:44px 20px;text-align:center;color:var(--muted);background:var(--paper);border:1px dashed #b9c8c4;border-radius:var(--r-lg)}
+.empty .btn{margin-top:12px}
+.more{display:block;margin:18px auto}
+
+/* 配對 */
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:18px 20px 6px;margin-bottom:20px}
+.opts{display:flex;gap:10px 22px;flex-wrap:wrap;margin:0 0 14px}
+.mlist{display:flex;flex-direction:column;gap:10px}
+.mrow{display:grid;grid-template-columns:28px 128px minmax(0,1fr) 150px auto;gap:16px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 16px}
+.mrow.first{border-color:var(--brand)}
+.rank{font-weight:700;font-size:18px;color:var(--muted);text-align:center}
+.mrow.first .rank{color:var(--brand)}
+.mrow .pic{border:0;padding:0;border-radius:8px}
+.diffs{display:flex;gap:4px 12px;flex-wrap:wrap;font-size:13px;margin-top:2px;font-variant-numeric:tabular-nums}
+.d-eq{color:var(--brand);font-weight:700} .d-up{color:var(--ink)} .d-dn{color:var(--late);font-weight:700}
+.fig text{font-size:9px;fill:var(--muted)}
+.mrow .acts{display:flex;flex-direction:column;gap:6px}
+.key{font-size:13px;color:var(--muted);margin:0 0 10px;display:flex;gap:6px 16px;flex-wrap:wrap}
+.key i{display:inline-block;width:16px;height:11px;margin-right:5px;vertical-align:-1px}
+
+/* 放入照片 */
+.drop{border:2px dashed #a9bdb8;border-radius:var(--r-lg);background:var(--paper);padding:30px 20px;text-align:center;margin-bottom:16px}
+.drop.over{border-color:var(--brand);background:var(--brand-soft)}
+.drop p{margin:0 0 12px;color:var(--muted);font-size:14px}
+.drop .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.irow{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:14px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;margin-bottom:10px}
+.irow.dup{opacity:.75}
+.irow .pic{border-radius:8px}
+.irow .fn{font-size:13px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:6px}
+.ifs{display:grid;gap:8px;grid-template-columns:minmax(110px,1.4fr) repeat(4,minmax(62px,.8fr)) minmax(110px,1.5fr) minmax(120px,2fr)}
+.ifs label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
+.ifs input,.ifs select{padding:6px 8px!important;color:var(--ink)}
+.warn{font-size:13px;color:#8a5a08;margin-top:7px}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 24px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6}
+.savebar span{font-weight:500}
+
+.crow{display:grid;grid-template-columns:36px minmax(100px,1fr) 80px minmax(150px,1fr) minmax(140px,1.6fr) auto;gap:8px;align-items:end;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+.crow label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
+.clist{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin-bottom:14px}
+.crow .cnt{font-weight:700;padding-bottom:8px;text-align:center}
+
+.modal{position:fixed;inset:0;background:rgba(20,38,35,.5);display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;overflow-y:auto;z-index:20}
+.box{background:var(--paper);border-radius:var(--r-lg);width:100%;max-width:560px;padding:22px 24px}
+.box.wide{max-width:860px}
+.box h3{font-size:18px;margin:0 0 14px}
+.mhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}
+.det{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px}
+.bigpic{background:#e6ecea;border-radius:10px;min-height:180px;display:grid;place-items:center;color:var(--muted);overflow:hidden}
+.bigpic img{width:100%;display:block;max-height:62vh;object-fit:contain}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 16px;font-size:14px}
+dt{color:var(--muted);white-space:nowrap} dd{margin:0;overflow-wrap:anywhere}
+.acts2{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.det+h3{margin-top:20px}
+.hist{list-style:none;margin:0;padding:0;font-size:14px}
+.hist li{border-top:1px solid var(--line);padding:8px 0}
+.hist small{color:var(--muted);display:block}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.kinds label{border:1px solid var(--line);border-radius:10px;padding:11px 12px;display:flex;gap:9px;cursor:pointer;align-items:flex-start}
+.kinds label:has(:checked){border-color:var(--brand);background:var(--brand-soft)}
+.kinds b{display:block} .kinds small{color:var(--muted)}
+.kinds input{margin-top:3px}
+.ferr{color:var(--late);font-size:14px;min-height:1.4em}
+
+#toast{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.show{opacity:1} #toast.err{background:var(--late)}
+
+@media (max-width:860px){
+  .mrow{grid-template-columns:24px 92px minmax(0,1fr);gap:10px;padding:12px}
+  .mrow .fig{grid-column:2/4} .mrow .acts{grid-column:2/4;flex-direction:row}
+  .ifs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .ifs .w2{grid-column:span 2} .ifs .w4{grid-column:1/-1}
+  .crow{grid-template-columns:36px 1fr 1fr} .crow .w3{grid-column:1/-1}
+}
+@media (max-width:640px){
+  main{padding:16px 14px 120px} header.top{padding:10px 14px} .who{display:none}
+  header.top h1{flex:1} nav{order:3;flex-basis:100%}
+  .banner{padding:9px 14px}
+  .grid{grid-template-columns:1fr 1fr;gap:10px} .info{padding:8px 10px 10px} .dim{font-size:15px}
+  .tools{grid-template-columns:1fr 1fr} .tools input{grid-column:1/-1} .tools select{width:100%}
+  .det{grid-template-columns:1fr}
+  .irow{grid-template-columns:72px minmax(0,1fr);gap:10px 12px} .irow>div:nth-child(2){display:contents} .irow .fn{align-self:center;margin:0} .irow .ifs,.irow .warn,.irow .rm{grid-column:1/-1;margin:0} .irow .warn:empty{display:none} .irow .rm{display:flex;justify-content:space-between}
+  #toast{bottom:128px;width:max-content} input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font-size:16px}
+  .panel{padding:14px 14px 2px} .box{padding:18px 16px}
+  .savebar{padding:10px 14px}
+}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="loginView">
+  <form class="login-box" id="loginForm">
+    <h1>圖威庫存系統</h1>
+    <p>登入後查看與使用庫存。</p>
+    <div class="field"><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="lPass">密碼</label><input id="lPass" type="password" autocomplete="current-password" required></div>
+    <button class="btn primary" type="submit">登入</button>
+    <div class="msg" id="loginMsg" role="alert"></div>
+    <button class="btn" type="button" data-a="demo">用範例資料試用</button>
+  </form>
+</section>
+
+<section id="appView" class="hidden">
+  <header class="top">
+    <h1>圖威庫存</h1>
+    <nav id="nav" aria-label="主選單">
+      <button data-a="view" data-v="list">庫存清單</button>
+      <button data-a="view" data-v="match">尺寸配對</button>
+      <button data-a="view" data-v="import">放入照片</button>
+      <button data-a="view" data-v="cats">品項設定</button>
+    </nav>
+    <span class="who" id="who"></span>
+    <button class="btn sm" data-a="logout">登出</button>
+  </header>
+  <div class="banner hidden" id="banner" role="status"></div>
+  <main>
+    <div id="v-list"></div><div id="v-match" class="hidden"></div><div id="v-import" class="hidden"></div><div id="v-cats" class="hidden"></div>
+  </main>
+  <div class="savebar hidden" id="selbar"></div>
+</section>
+
+<div id="modals"></div>
+<datalist id="dlExh"></datalist><datalist id="dlLoc"></datalist>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+/* ===== 設定 ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyD6t7woI7dDhIU-Ta9bQJyIUcdyNOHMkV8",
+  authDomain: "twowei-progresstrack.firebaseapp.com",
+  projectId: "twowei-progresstrack",
+  storageBucket: "twowei-progresstrack.firebasestorage.app",
+  messagingSenderId: "1016966707396",
+  appId: "1:1016966707396:web:1aeb01a954f8c261b7f191"
+};
+const C_ITEMS = 'stock_items', C_PHOTOS = 'stock_photos', C_CONF = 'stock_config';
+const NOTICES = 'construction_notices'; // 只讀取展覽名稱，不會修改通告
+
+/* mode：box 長寬高／flat 長寬厚／screen 吋數＋寬高厚 */
+const MODES = { box: '長 × 寬 × 高', flat: '長 × 寬 × 厚', screen: '吋數（可加寬高厚）' };
+const LABELS = { box: ['長','寬','高'], flat: ['長','寬','厚'], screen: ['寬','高','厚'] };
+const DEFAULT_CATS = [
+  { id:'cover',  name:'壓克力罩',   prefix:'罩', mode:'box',    keywords:'壓克力罩,展示罩,罩' },
+  { id:'sheet',  name:'壓克力平板', prefix:'板', mode:'flat',   keywords:'壓克力平板,壓克力板,平板,板' },
+  { id:'screen', name:'螢幕',       prefix:'螢', mode:'screen', keywords:'螢幕,電視,顯示器,monitor' },
+  { id:'pc',     name:'電腦主機',   prefix:'機', mode:'box',    keywords:'電腦主機,電腦,主機,nuc' },
+  { id:'frame',  name:'像框',       prefix:'框', mode:'flat',   keywords:'像框,相框,畫框,框' }
+];
+
+/* ===== 小工具 ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
+const numOr = v => { const s = String(v ?? '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) && n > 0 ? n : null; };
+const r2 = n => Math.round(n * 100) / 100;
+const fd = d => d ? d.replaceAll('-', '/') : '';
+let toastT;
+function toast(m, err) { const t = $('#toast'); t.textContent = m; t.className = 'show' + (err ? ' err' : ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = '', err ? 5000 : 2600); }
+function errMsg(e) {
+  const c = e?.code || '';
+  if (c === 'permission-denied') return '沒有存取權限，請確認 Firestore 規則已加入庫存系統的設定。';
+  if (c === 'unavailable' || !navigator.onLine) return '目前沒有網路，資料未儲存，請連線後再試。';
+  return e?.user ? e.message : '操作失敗：' + (c || e?.message || e);
+}
+const userErr = m => Object.assign(new Error(m), { user: true });
+
+/* ===== 檔名解析 ===== */
+const CM = { mm:.1, 公釐:.1, 毫米:.1, cm:1, 公分:1, m:100, 公尺:100, 吋:2.54, 寸:2.54, inch:2.54, in:2.54 };
+const U = '(mm|cm|m|公分|公釐|毫米|公尺|吋|寸|inch|in)?(?![a-wyz])';
+const N = '(\\d+(?:\\.\\d+)?)(?!\\d)';
+const UX = '(mm|cm|m|公分|公釐|毫米|公尺|吋|寸|inch|in)?\\s*(?:[lwhdt])?(?![a-wyz])'; // 尺寸後面可帶 L W H D T，例如 30H
+const QTY = /^(?:共|有|數量|[x×*])?\s*(\d{1,3}|[一二兩三四五六七八九十]{1,3})\s*(個|件|片|台|臺|組|座|支|張|塊|只|套|pcs?)$/i;
+const zhNum = t => { if (/^\d+$/.test(t)) return +t; const d = c => '零一二三四五六七八九'.indexOf(c === '兩' ? '二' : c), i = t.indexOf('十'); return i < 0 ? d(t) : (i ? d(t[0]) : 1) * 10 + (t[i + 1] ? d(t[i + 1]) : 0); };
+const RES = /(1024|1280|1366|1440|1600|1920|2560|3440|3840|4096)\s*[x×*]\s*(720|768|800|900|1024|1080|1200|1440|1600|2160)(?!\d)/ig;
+const A_SIZE = { 0:[118.9,84.1], 1:[84.1,59.4], 2:[59.4,42], 3:[42,29.7], 4:[29.7,21], 5:[21,14.8] };
+
+function detectCat(text, cats) {
+  const t = text.toLowerCase(); let best = null;
+  for (const c of cats) for (const k of [c.name, ...String(c.keywords || '').split(/[,，、]/)]) {
+    const kw = k.trim().toLowerCase(); if (!kw) continue;
+    if (t.includes(kw) && (!best || kw.length > best.kw.length)) best = { cat: c, kw };
+  }
+  return best;
+}
+function parseName(fileName, path, defUnit, defCat, cats) {
+  let s = fileName.normalize('NFKC').replace(/\.[a-z][a-z0-9]{1,4}$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[-_ ]*(複製|拷貝|copy)(\s*\d+)?$/i, '').trim();
+  const out = { cat: null, l: null, w: null, h: null, inch: null, qty: 1, seq: null, origin: '', note: '', warn: [] };
+  // 圖威格式：序號-品項-長x寬x高H-備註-備註-數量
+  const parts = s.split(/\s*[-–—－]\s*/).filter(Boolean);
+  const struct = parts.length >= 3 && /^\d{1,4}$/.test(parts[0]) && !/^(19|20)\d\d$/.test(parts[0]) && /[^\d.\s]/.test(parts[1]);
+  if (struct) {
+    out.seq = +parts.shift();
+    for (let i = parts.length - 1; i > 0; i--) { const m = parts[i].match(QTY); if (m) { out.qty = zhNum(m[1]) || 1; parts.splice(i, 1); break; } }
+    s = parts.join('_');
+  }
+  const hit = (struct && detectCat(parts[0], cats)) || detectCat(s, cats) || detectCat((path || '').normalize('NFKC').replace(/[^/]*$/, ''), cats);
+  const cat = hit?.cat || cats.find(c => c.id === defCat) || null;
+  out.cat = cat?.id || null;
+  const mode = cat?.mode || 'box';
+  if (/^(img|dsc|dscf|dscn|pxl|image|photo|line_album|screenshot|截圖)[-_ ]?[\d_\- ]*[a-z]?$/i.test(s)) { out.warn.push('檔名沒有尺寸，請自行填寫'); return out; }
+  if (hit) { // 移除品項名稱；像「展示罩」這種含其他字的詞會留在備註
+    for (const k of [hit.cat.name, hit.kw]) {
+      const e = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      s = k.length >= 3 ? s.replace(new RegExp(e, 'i'), ' ') : s.replace(new RegExp('(^|[_\\s\\-\\d])' + e + '(?=$|[_\\s\\-\\d])', 'i'), '$1 ');
+    }
+  }
+  const held = []; if (mode === 'screen') s = s.replace(RES, m => { held.push(m); return ' '; });
+
+  let q = struct ? null : s.match(/(?:共|數量|[x×*])?\s*(\d{1,2})\s*(個|件|片|台(?![北中南東灣])|臺(?![北中南東灣])|組|座|支|pcs?(?![a-z]))/i);
+  if (q && +q[1] > 0) { out.qty = +q[1]; s = s.replace(q[0], ' '); }
+
+  const toCm = (n, u) => r2(Number(n) * CM[(u || defUnit).toLowerCase()]);
+  // 1) 長60寬40高50、W60xD40xH50
+  const lab = {}; let ls = s.replace(/(\d|cm|mm|公分|公釐)\s*(?=([lwhdt]|[長寬高深厚]度?)\s*[:=]?\s*\d)/ig, '$1_');
+  const labRe = new RegExp('(^|[^a-wyz])([長寬高深厚]|[lwhdt])度?\\s*[:=]?\\s*' + N + '\\s*' + U, 'ig');
+  ls = ls.replace(labRe, (m, p, k, n, u) => { lab[k.toUpperCase()] = [n, u]; return p.toLowerCase() === 'x' ? ' ' : p + ' '; });
+  if (Object.keys(lab).length >= 2) {
+    const us = Object.values(lab).map(v => v[1]).filter(Boolean).pop();
+    const g = (...ks) => { for (const k of ks) if (lab[k]) return toCm(lab[k][0], lab[k][1] || us); return null; };
+    const hasL = lab['長'] || lab.L;
+    if (hasL) { out.l = g('長','L'); out.w = g('寬','W','深','D'); }
+    else { out.l = g('寬','W'); out.w = g('深','D'); }
+    out.h = mode === 'box' ? g('高','H','厚','T') : g('厚','T');
+    if (mode !== 'box') { const hh = g('高','H'); if (hh != null) { if (hasL && (lab['寬'] || lab.W)) out.h ??= hh; else { if (!hasL && out.w != null) out.h ??= out.w; out.w = hh; } } }
+    s = ls.replace(/(^|\s)[x×*](?=\s|$)/ig, ' ');
+  } else {
+    // 2) 60x40x50cm、60*40、60 x 40 x 0.5
+    const X = '\\s*[x×*✕╳хX]\\s*';
+    let m = s.match(new RegExp(N + '\\s*' + UX + X + N + '\\s*' + UX + '(?:' + X + N + '\\s*' + UX + ')?', 'i'));
+    let v = null, us = null;
+    if (m) { v = [m[1], m[3], m[5]]; us = [m[2], m[4], m[6]]; }
+    else { // 3) 60_40_50、60-40-50（排除日期）
+      const a = s.match(new RegExp('(?:^|[^\\d.])' + N + '([-_ ])' + N + '\\2' + N + '\\s*' + UX + '(?![\\d.])', 'i'));
+      if (a && !(/^(19|20)\d\d$/.test(a[1]) && +a[3] <= 12 && +a[4] <= 31)) { m = a; v = [a[1], a[3], a[4]]; us = [null, null, a[5]]; }
+    }
+    if (v) {
+      const three = v[2] != null, last = three ? us[2] : us[1];
+      if (last && !us[0] && !us[1] && three && mode !== 'box' && /mm|公釐|毫米/i.test(last) && Math.max(+v[0], +v[1]) <= 300) {
+        us[0] = us[1] = 'cm'; out.warn.push('已將長寬視為 cm、厚度視為 mm，請確認');
+      }
+      const u = i => us[i] || last || us[1] || us[0];
+      out.l = toCm(v[0], u(0)); out.w = toCm(v[1], u(1)); if (three) out.h = toCm(v[2], u(2));
+      s = s.replace(m[0], ' ');
+    }
+  }
+  if (mode === 'screen') { const m = s.match(/(\d+(?:\.\d+)?)\s*(吋|寸|inch|in(?![a-z])|"|”|'')/i); if (m) { out.inch = +m[1]; s = s.replace(m[0], ' '); } }
+  if (mode === 'flat' && out.l == null) { const m = s.match(/(^|[^a-z0-9])A([0-5])(?![0-9a-z])/i); if (m) { [out.l, out.w] = A_SIZE[m[2]]; s = s.replace(m[0], m[1] + ' '); } }
+  if (mode !== 'box' && out.h == null) { const m = s.match(/厚?度?\s*(\d+(?:\.\d+)?)\s*(mm|公釐|毫米)(?![a-z])/i) || s.match(/厚度?\s*(\d+(?:\.\d+)?)\s*(cm|公分)?/i); if (m) { out.h = toCm(m[1], m[2]); s = s.replace(m[0], ' '); } }
+
+  const words = s.split(struct ? /_+/ : /[_\s,，、]+/).map(t => t.replace(/^[-–—·.()\s]+|[-–—·.()\s]+$/g, '')).filter(Boolean), rest = [];
+  for (const t of words) {
+    const o = t.match(/^(?:來自於?|出自|原)?(.{2,}展)$/);
+    if (o && !out.origin && !/^(常設展|特展|佈展|布展|撤展)$/.test(o[1])) out.origin = o[1]; else rest.push(t);
+  }
+  out.note = [...rest, ...held].join(struct ? '，' : ' ');
+  if (out.l == null && out.inch == null) out.warn.push('檔名沒有讀到尺寸，請自行填寫');
+  return out;
+}
+
+/* ===== 配對 ===== */
+function matchItems(items, need, o) {
+  const res = []; let noDim = 0;
+  const keys = ['l','w','h','inch'].filter(k => need[k] != null);
+  if (!keys.length) return { res, noDim };
+  for (const it of items) {
+    let best = null;
+    for (const sw of o.swap ? [0, 1] : [0]) {
+      const v = { l: sw ? it.w : it.l, w: sw ? it.l : it.w, h: it.h, inch: it.inch };
+      if (keys.some(k => v[k] == null)) continue;
+      const d = {}; let sc = 0, under = false;
+      for (const k of keys) { d[k] = r2(v[k] - need[k]); if (d[k] < 0) under = true; sc += (d[k] * (k === 'h' && o.flat(it) ? 10 : 1)) ** 2; }
+      if (o.fit && under) { best ??= { skip: true }; continue; }
+      if (!best || best.skip || sc < best.sc - 1e-9) best = { it, d, sc, under, sw, v };
+    }
+    if (!best) noDim++; else if (!best.skip) res.push(best);
+  }
+  res.sort((a, b) => a.sc - b.sc || (a.it.code || '').localeCompare(b.it.code || '', 'zh-Hant', { numeric: true }));
+  return { res, noDim };
+}
+window.__test = { parseName, matchItems, DEFAULT_CATS };
+
+/* ===== 資料層：正式版用 Firestore，試用版放在記憶體 ===== */
+let store = null, fb = null;
+async function loadFirebase() {
+  if (fb) return fb;
+  const v = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+  const [A, Au, F] = await Promise.all([import(v + 'app.js'), import(v + 'auth.js'), import(v + 'firestore.js')]);
+  const app = A.initializeApp(firebaseConfig);
+  let db;
+  try { db = F.initializeFirestore(app, { ignoreUndefinedProperties: true, localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+  catch { db = F.getFirestore(app); }
+  return fb = { Au, F, db, auth: Au.getAuth(app) };
+}
+function fireStore() {
+  const { F, db } = fb, need = () => { if (!navigator.onLine) throw userErr('目前沒有網路，資料未儲存，請連線後再試。'); };
+  return {
+    sub: (c, cb, er) => F.onSnapshot(F.collection(db, c), s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), er),
+    get: async (c, id) => { const d = await F.getDoc(F.doc(db, c, id)); return d.exists() ? d.data() : null; },
+    write: async ops => { need(); const b = F.writeBatch(db); for (const [c, id, data] of ops) data === null ? b.delete(F.doc(db, c, id)) : b.set(F.doc(db, c, id), data, { merge: true }); await b.commit(); },
+    change: async (ids, fn) => { need(); await F.runTransaction(db, async tx => {
+      const ds = []; for (const id of ids) ds.push(await tx.get(F.doc(db, C_ITEMS, id)));
+      const ps = ds.map((d, i) => { if (!d.exists()) throw userErr('有物件已被其他人刪除，請重新選擇。'); return fn({ ...d.data(), id: ids[i] }); });
+      ps.forEach((p, i) => tx.update(F.doc(db, C_ITEMS, ids[i]), p));
+    }); },
+    exhibitions: async () => (await F.getDocs(F.collection(db, NOTICES))).docs.map(d => { const x = d.data(); return x.headerCfg?.title; })
+  };
+}
+function memStore() {
+  const D = { [C_ITEMS]: new Map(), [C_PHOTOS]: new Map(), [C_CONF]: new Map() }, subs = [];
+  const fire = c => subs.filter(s => s.c === c).forEach(s => s.cb([...D[c]].map(([id, d]) => ({ ...structuredClone(d), id }))));
+  return {
+    sub: (c, cb) => { const s = { c, cb }; subs.push(s); fire(c); return () => subs.splice(subs.indexOf(s), 1); },
+    get: async (c, id) => D[c].get(id) || null,
+    write: async ops => { for (const [c, id, d] of ops) d === null ? D[c].delete(id) : D[c].set(id, { ...D[c].get(id), ...structuredClone(d) }); new Set(ops.map(o => o[0])).forEach(fire); },
+    change: async (ids, fn) => { const ps = ids.map(id => fn({ ...D[C_ITEMS].get(id), id })); ids.forEach((id, i) => D[C_ITEMS].set(id, { ...D[C_ITEMS].get(id), ...ps[i] })); fire(C_ITEMS); },
+    exhibitions: async () => ['嘉博-葉王展', '非關公民']
+  };
+}
+
+/* ===== 狀態 ===== */
+let items = [], cats = DEFAULT_CATS, notices = [], unsubs = [], isDemo = false, me = '', view = 'list';
+const sel = new Set();
+const F0 = { st: 'active', cat: '', q: '', sort: 'new' }; let filt = { ...F0 }, limit = 60;
+let rows = [], impBusy = false;
+const catOf = id => cats.find(c => c.id === id) || { id, name: '未分類', prefix: '物', mode: 'box' };
+const isLate = it => it.status === 'temp' && it.use?.due && it.use.due < today();
+const ST = { in: '在庫', perm: '常設展使用中', temp: '特展使用中', out: '已移出庫存' };
+const stTag = it => isLate(it) ? '<span class="st s-late">特展使用中，逾期未歸</span>' : `<span class="st s-${it.status}">${ST[it.status] || ''}</span>`;
+function dimText(it) {
+  const p = [it.l, it.w, it.h], d = p.some(x => x != null) ? p.map(x => x ?? '?').join(' × ').replace(/ × \?$/, '') + ' <small>cm</small>' : '';
+  return (it.inch ? it.inch + ' 吋' : '') + (it.inch && d ? '<br>' : '') + d || '未填尺寸';
+}
+function useText(it) {
+  if (it.status === 'perm') return `${it.use?.exhibition || ''}，${fd(it.use?.out)} 起`;
+  if (it.status === 'temp') return `${it.use?.exhibition || ''}，${fd(it.use?.out)}–${it.use?.due ? fd(it.use.due) : '未定'}`;
+  if (it.status === 'out') return `${it.removed?.reason || ''} ${fd(it.removed?.date)}`;
+  return it.location ? '放在 ' + it.location : '';
+}
+const thumb = it => it.thumb ? `<img src="${esc(it.thumb)}" alt="" loading="lazy">` : '沒有照片';
+
+/* ===== 登入／進出 ===== */
+function enter(s, name) {
+  store = s; me = name; $('#loginView').classList.add('hidden'); $('#appView').classList.remove('hidden'); $('#who').textContent = name;
+  $('[data-a=logout]').textContent = isDemo ? '離開試用' : '登出';
+  banner(isDemo ? '試用中：這些是範例資料，重新整理後就會消失，不會存到雲端。' : '');
+  const er = e => { console.error(e); banner(errMsg(e), true); };
+  unsubs = [
+    store.sub(C_CONF, d => { const m = d.find(x => x.id === 'main'); cats = m?.categories?.length ? m.categories : DEFAULT_CATS; refresh(true); }, er),
+    store.sub(C_ITEMS, d => { items = d; for (const id of sel) if (!items.some(i => i.id === id)) sel.delete(id); refresh(); }, er)
+  ];
+  store.exhibitions().then(n => { notices = n.filter(Boolean); lists(); }).catch(() => {});
+  go('list');
+}
+function leave() {
+  unsubs.forEach(u => u()); unsubs = []; items = []; rows = []; sel.clear(); store = null; isDemo = false; filt = { ...F0 };
+  $$('.modal').forEach(m => m.remove()); ['list','match','import','cats'].forEach(v => $('#v-' + v).innerHTML = '');
+  $('#selbar').classList.add('hidden');
+  $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden');
+}
+function banner(m, err) { const b = $('#banner'); b.textContent = m; b.className = 'banner' + (err ? ' err' : '') + (m ? '' : ' hidden'); }
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#loginMsg'), b = $('#loginForm [type=submit]'); m.textContent = ''; b.disabled = true;
+  try { await loadFirebase(); await fb.Au.signInWithEmailAndPassword(fb.auth, $('#lEmail').value.trim(), $('#lPass').value); $('#lPass').value = ''; watchAuth(); if (!store) enter(fireStore(), fb.auth.currentUser.email); }
+  catch (x) { m.textContent = { 'auth/invalid-credential':'Email 或密碼錯誤。', 'auth/invalid-email':'Email 格式不正確。', 'auth/too-many-requests':'嘗試次數過多，請稍後再試。', 'auth/network-request-failed':'網路連線失敗，請確認網路後再試。' }[x.code] || '登入失敗：' + (x.code || '無法連線到 Firebase'); }
+  b.disabled = false;
+});
+let watching = false;
+function watchAuth() { if (watching) return; watching = true; fb.Au.onAuthStateChanged(fb.auth, u => { if (isDemo) return; if (u) { if (!store) enter(fireStore(), u.email); } else if (store) leave(); }); }
+if (location.hash === '#demo') startDemo(); else loadFirebase().then(watchAuth).catch(() => {});
+
+/* ===== 畫面切換 ===== */
+const BUILD = { list: buildList, match: buildMatch, import: buildImport, cats: buildCats };
+function go(v) {
+  view = v; $$('#nav button').forEach(b => { b.classList.toggle('on', b.dataset.v === v); b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
+  for (const k in BUILD) $('#v-' + k).classList.toggle('hidden', k !== v);
+  if (!$('#v-' + v).innerHTML || v === 'cats') BUILD[v](); refresh(); scrollTo(0, 0);
+}
+function refresh(catsChanged) {
+  if (!store) return;
+  if (catsChanged) { $('#v-match').innerHTML = ''; if (view === 'match') buildMatch(); if (view === 'cats') buildCats(); const d = $('#iCat'); if (d) { const v = d.value; d.innerHTML = catOpts(v, '請選擇'); } }
+  lists();
+  if (view === 'list') drawList(); if (view === 'match') drawMatch(); if (view === 'import') drawSaveBar();
+  drawSel();
+}
+function lists() {
+  const ex = new Set(notices), lo = new Set();
+  for (const i of items) { if (i.origin) ex.add(i.origin); if (i.use?.exhibition) ex.add(i.use.exhibition); if (i.location) lo.add(i.location); }
+  const f = s => [...s].map(x => `<option value="${esc(x)}">`).join('');
+  $('#dlExh').innerHTML = f(ex); $('#dlLoc').innerHTML = f(lo);
+}
+const catOpts = (v, blank) => (blank ? `<option value="">${blank}</option>` : '') + cats.map(c => `<option value="${esc(c.id)}"${c.id === v ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+
+/* ===== 庫存清單 ===== */
+function buildList() {
+  $('#v-list').innerHTML = `<div class="chips" id="fSt"></div><div class="chips" id="fCat"></div>
+  <div class="tools"><input id="fQ" type="search" placeholder="搜尋編號、尺寸、備註、展覽、位置" aria-label="搜尋庫存">
+  <select id="fSort" aria-label="排序"><option value="new">最新加入</option><option value="code">依編號</option><option value="big">尺寸大到小</option><option value="due">歸還日近到遠</option></select>
+  <button class="btn" data-a="csv">匯出 Excel 清單</button></div><div id="listOut"></div>`;
+  $('#fQ').value = filt.q; $('#fSort').value = filt.sort;
+  $('#fQ').oninput = e => { filt.q = e.target.value; limit = 60; drawList(); };
+  $('#fSort').onchange = e => { filt.sort = e.target.value; drawList(); };
+}
+const stOk = (i, s) => s === 'active' ? i.status !== 'out' : s === 'late' ? isLate(i) : i.status === s;
+const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
+function filtered() {
+  const q = filt.q.normalize('NFKC').toLowerCase().replace(/(\d)\s*[×*]\s*(?=\d)/g, '$1x').split(/\s+/).filter(Boolean);
+  const r = items.filter(i => stOk(i, filt.st) && (!filt.cat || i.cat === filt.cat) && q.every(w => hay(i).includes(w)));
+  const code = (a, b) => (a.code || '').localeCompare(b.code || '', 'zh-Hant', { numeric: true });
+  const big = i => i.inch ? i.inch * 1000 : (i.l || 0) * (i.w || 1) * (catOf(i.cat).mode === 'box' ? i.h || 1 : 1);
+  return r.sort({ new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || code(a, b), code, big: (a, b) => big(b) - big(a), due: (a, b) => (a.use?.due || '9999').localeCompare(b.use?.due || '9999') || code(a, b) }[filt.sort]);
+}
+function drawList() {
+  if (!$('#fSt')) return;
+  const n = s => items.filter(i => stOk(i, s)).length;
+  $('#fSt').innerHTML = [['active','全部'],['in','在庫'],['perm','常設展'],['temp','特展'],['late','逾期未歸'],['out','已移出']].map(([k, t]) => `<button class="chip ${k === 'late' && n(k) ? 'late' : ''} ${filt.st === k ? 'on' : ''}" aria-pressed="${filt.st === k}" data-a="fst" data-v="${k}">${t}<b class="num">${n(k)}</b></button>`).join('');
+  $('#fCat').innerHTML = [{ id: '', name: '所有品項' }, ...cats].map(c => `<button class="chip ${filt.cat === c.id ? 'on' : ''}" aria-pressed="${filt.cat === c.id}" data-a="fcat" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+  const r = filtered();
+  $('#listOut').innerHTML = !items.length ? `<div class="empty">還沒有任何庫存。放入照片後，系統會依檔名建立資料。<br><button class="btn primary" data-a="view" data-v="import">放入照片</button></div>`
+    : !r.length ? '<div class="empty">沒有符合條件的物件。</div>'
+    : `<div class="grid">${r.slice(0, limit).map(card).join('')}</div>${r.length > limit ? `<button class="btn more" data-a="more">再顯示 ${Math.min(60, r.length - limit)} 件</button>` : ''}`;
+}
+const card = i => `<article class="card ${sel.has(i.id) ? 'sel' : ''}"><button class="open" data-a="open" data-id="${i.id}"><div class="pic">${thumb(i)}</div><div class="info"><div class="top1"><span>${esc(catOf(i.cat).name)}</span><span class="num">${esc(i.code)}</span></div><div class="dim">${dimText(i)}</div>${stTag(i)}<div class="sub">${esc(useText(i))}</div>${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div></button>${i.status !== 'out' ? `<label class="pick"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="選取 ${esc(i.code)}"></label>` : ''}</article>`;
+function drawSel() {
+  const b = $('#selbar'); if (view === 'import' || view === 'cats') return b.classList.add('hidden');
+  const s = items.filter(i => sel.has(i.id)); b.classList.toggle('hidden', !s.length); if (!s.length) return;
+  const free = s.filter(i => i.status === 'in'), used = s.filter(i => i.status === 'perm' || i.status === 'temp');
+  b.innerHTML = `<span>已選 ${s.length} 件</span>${free.length ? `<button class="btn primary" data-a="use" data-ids="${free.map(i => i.id)}">選用 ${free.length} 件</button>` : ''}${used.length ? `<button class="btn ${free.length ? '' : 'primary'}" data-a="back" data-ids="${used.map(i => i.id)}">歸還 ${used.length} 件</button>` : ''}<button class="btn" data-a="remove" data-ids="${s.map(i => i.id)}">移出庫存</button><button class="btn ghost" data-a="clearsel">取消選取</button>`;
+}
+
+/* ===== 尺寸配對 ===== */
+function buildMatch() {
+  const c = cats[0]?.id;
+  $('#v-match').innerHTML = `<h2>尺寸配對</h2><p class="lead">填入想要的尺寸，系統會依接近程度排列。只填知道的欄位也可以。</p>
+  <div class="panel"><div class="cols"><div class="field"><label for="mCat">品項</label><select id="mCat">${catOpts(c)}</select></div>
+  <div class="field" id="mInchF"><label for="mInch">吋數</label><input id="mInch" type="number" inputmode="decimal" min="0" step="any"></div>
+  ${['L','W','H'].map(k => `<div class="field"><label for="m${k}" id="mlab${k}"></label><input id="m${k}" type="number" inputmode="decimal" min="0" step="any"></div>`).join('')}
+  <div class="field"><label for="mUnit">單位</label><select id="mUnit"><option value="cm">cm</option><option value="mm">mm</option></select></div></div>
+  <div class="opts"><label class="check"><input type="checkbox" id="mFit"> 只找不小於需求的（裝得下、可裁切）</label><label class="check"><input type="checkbox" id="mSwap" checked> <span id="mSwapT">長寬可以對調</span></label><label class="check"><input type="checkbox" id="mBusy"> 也列出使用中的</label></div></div><div id="matchOut"></div>`;
+  $('#v-match').oninput = e => { if (e.target.closest('.panel')) drawMatch(); };
+  drawMatch();
+}
+function drawMatch() {
+  if (!$('#mCat')) return;
+  const c = catOf($('#mCat').value), L = LABELS[c.mode] || LABELS.box, k = $('#mUnit').value === 'mm' ? .1 : 1;
+  ['L','W','H'].forEach((x, i) => $('#mlab' + x).textContent = L[i]); $('#mInchF').classList.toggle('hidden', c.mode !== 'screen');
+  $('#mSwapT').textContent = L[0] + L[1] + '可以對調';
+  const g = id => { const n = numOr($(id).value); return n == null ? null : r2(n * k); };
+  const need = { l: g('#mL'), w: g('#mW'), h: g('#mH'), inch: c.mode === 'screen' ? numOr($('#mInch').value) : null };
+  const out = $('#matchOut');
+  if (Object.values(need).every(v => v == null)) { out.innerHTML = `<div class="empty">填入尺寸後，這裡會列出最接近的${esc(c.name)}。</div>`; return; }
+  const pool = items.filter(i => i.cat === c.id && (i.status === 'in' || ($('#mBusy').checked && i.status !== 'out')));
+  const { res, noDim } = matchItems(pool, need, { fit: $('#mFit').checked, swap: $('#mSwap').checked, flat: () => c.mode === 'flat' });
+  const no = noDim ? `<p class="key">另有 ${noDim} 件缺少這些尺寸資料，沒有列入比較。</p>` : '';
+  if (!res.length) { out.innerHTML = `<div class="empty">沒有符合的${esc(c.name)}。${$('#mFit').checked ? '可以取消「只找不小於需求的」再看看。' : $('#mBusy').checked ? '' : '可以勾選「也列出使用中的」，看看快歸還的物件。'}</div>${no}`; return; }
+  const lab = { l: L[0], w: L[1], h: L[2], inch: '吋數' };
+  out.innerHTML = `<div class="key"><span><i style="border:1.5px dashed var(--late)"></i>需要的尺寸</span><span><i style="background:var(--brand-soft);border:1.5px solid var(--brand)"></i>庫存物件</span><span>同比例比較</span></div><div class="mlist">${res.slice(0, 60).map((m, n) => {
+    const i = m.it, exact = m.sc < 1e-9;
+    return `<article class="mrow ${n ? '' : 'first'}"><div class="rank num">${n + 1}</div><button class="pic" data-a="open" data-id="${i.id}" aria-label="查看 ${esc(i.code)}">${thumb(i)}</button>
+    <div><div class="top1 sub num">${esc(i.code)}${m.sw && m.sc >= 0 && i.l !== i.w ? '，轉 90 度比對' : ''}</div><div class="dim">${dimText(i)}</div><div class="diffs">${exact ? '<span class="d-eq">尺寸完全相符</span>' : Object.entries(m.d).map(([q, d]) => `<span class="${d === 0 ? 'd-eq' : d > 0 ? 'd-up' : 'd-dn'}">${lab[q]} ${d === 0 ? '相符' : (d > 0 ? '大 ' : '小 ') + Math.abs(d) + (q === 'inch' ? ' 吋' : '')}</span>`).join('')}</div>
+    ${i.status !== 'in' ? stTag(i) + `<div class="sub">${esc(useText(i))}</div>` : ''}<div class="sub">${esc([i.location && '放在 ' + i.location, i.note].filter(Boolean).join('，'))}</div></div>
+    <div class="fig">${figure(need, m.v, c.mode, L)}</div>
+    <div class="acts">${i.status === 'in' ? `<button class="btn primary" data-a="use" data-ids="${i.id}">選用</button><label class="check"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''}> 多選</label>` : `<button class="btn" data-a="open" data-id="${i.id}">查看</button>`}</div></article>`; }).join('')}</div>${no}`;
+}
+function figure(n, v, mode, L) { // 需求與庫存的同比例疊圖
+  const views = [['l','w', mode === 'box' ? '俯視' : '正面']]; if (mode === 'box') views.push(['l','h','正面']);
+  const ok = views.filter(([a, b]) => n[a] != null && n[b] != null && v[a] != null && v[b] != null); if (!ok.length) return '';
+  const W = 150, H = 74, cw = W / ok.length; let k = Infinity;
+  for (const [a, b] of ok) k = Math.min(k, (cw - 10) / Math.max(n[a], v[a]), (H - 18) / Math.max(n[b], v[b]));
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:190px;display:block" aria-hidden="true">${ok.map(([a, b, t], i) => {
+    const cx = cw * i + cw / 2, base = H - 14, R = (o, s) => `<rect x="${r2(cx - o[a] * k / 2)}" y="${r2(base - o[b] * k)}" width="${r2(o[a] * k)}" height="${r2(o[b] * k)}" ${s}/>`;
+    return R(v, 'fill="#e0eeeb" stroke="#23695f" stroke-width="1.3"') + R(n, 'fill="none" stroke="#b93a34" stroke-width="1.3" stroke-dasharray="4 3"') + `<text x="${cx}" y="${H - 3}" text-anchor="middle">${t}</text>`; }).join('')}</svg>`;
+}
+
+/* ===== 放入照片 ===== */
+function buildImport() {
+  $('#v-import').innerHTML = `<h2>放入照片</h2><p class="lead">檔名格式：序號-品項-長x寬x高H-備註-數量，用「-」分開，備註可以有好幾段。例如「01-壓克力罩-10x8x30H-缺口在上-7個.jpg」。尺寸單位為 cm，「螢幕_55吋_備註.jpg」這類底線寫法也讀得懂。</p>
+  <div class="panel"><div class="cols"><div class="field"><label for="iCat">檔名沒寫品項時，當作</label><select id="iCat">${catOpts('', '請選擇')}</select></div>
+  <div class="field"><label for="iUnit">檔名沒寫單位時，當作</label><select id="iUnit"><option>cm</option><option>mm</option></select></div>
+  <div class="field"><label for="iOrigin">原來來自哪個展（整批）</label><input id="iOrigin" list="dlExh"></div><div class="field"><label for="iLoc">存放位置（整批）</label><input id="iLoc" list="dlLoc" placeholder="例：A 架 2 層"></div></div></div>
+  <div class="drop" id="drop"><p>把照片拖到這裡，或選擇檔案。資料夾名稱若是品項名稱，也會自動分類。</p><div class="btns"><label class="btn primary" tabindex="0" role="button">選擇照片<input type="file" id="iFiles" accept="image/*" multiple hidden></label><label class="btn" tabindex="0" role="button">選擇整個資料夾<input type="file" id="iDir" webkitdirectory multiple hidden></label><button class="btn" data-a="addblank">沒有照片，手動新增</button></div></div><div id="irows"></div><div class="savebar hidden" id="impbar"></div>`;
+  $('#iFiles').onchange = $('#iDir').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+  $('#iCat').onchange = $('#iUnit').onchange = () => { rows.forEach(r => { if (!r.touched && r.fileName) parseRow(r); }); drawRows(); };
+  const d = $('#drop'); d.ondragover = e => { e.preventDefault(); d.classList.add('over'); }; d.ondragleave = () => d.classList.remove('over');
+  d.ondrop = async e => { e.preventDefault(); d.classList.remove('over'); const es = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean); const fs = [...e.dataTransfer.files]; addFiles(es.length ? (await Promise.all(es.map(walk))).flat() : fs); };
+  $('#irows').oninput = e => { const r = rows.find(x => x.id === e.target.closest('.irow')?.dataset.row), k = e.target.dataset.k; if (!r || !k) return; r.touched = true;
+    if (k === 'skip') r.skip = !e.target.checked; else if (k === 'cat') { r.cat = e.target.value; drawRows(); } else if (['note','origin'].includes(k)) r[k] = e.target.value; else r[k] = numOr(e.target.value); drawSaveBar(); };
+  drawRows();
+}
+async function walk(en, p = '') {
+  if (en.isFile) return new Promise(ok => en.file(f => { f._path = p + f.name; ok([f]); }, () => ok([])));
+  const rd = en.createReader(), all = []; for (;;) { const b = await new Promise(ok => rd.readEntries(ok, () => ok([]))); if (!b.length) break; all.push(...b); }
+  return (await Promise.all(all.map(x => walk(x, p + en.name + '/')))).flat();
+}
+function parseRow(r) { Object.assign(r, parseName(r.fileName, r.path, $('#iUnit').value, $('#iCat').value, cats)); }
+async function addFiles(fs) {
+  const img = fs.filter(f => (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name)) && !f.name.startsWith('.'));
+  if (!img.length) return toast('沒有找到照片檔', true);
+  const have = new Set([...items, ...rows].map(i => i.fileName).filter(Boolean)), add = [];
+  for (const f of img) { const r = { id: uid(), fileName: f.name, path: f._path || f.webkitRelativePath || '', loading: true }; parseRow(r); if (have.has(f.name)) { r.dup = true; r.skip = true; } have.add(f.name); rows.push(r); add.push([r, f]); }
+  drawRows();
+  for (const [r, f] of add) {
+    try { Object.assign(r, await shrink(f)); } catch { r.imgErr = /hei[cf]$/i.test(f.name) ? '這台電腦的瀏覽器讀不了 HEIC 照片，請轉成 JPG，或改用 iPhone／Mac 的 Safari 上傳' : '照片讀取失敗，只會建立文字資料'; }
+    r.loading = false; const el = $(`[data-row="${r.id}"] .pic`); if (el) el.innerHTML = r.thumb ? `<img src="${r.thumb}" alt="">` : '沒有照片';
+    if (r.imgErr) { const w = $(`[data-row="${r.id}"] .warn`); if (w) w.textContent = warnText(r); } drawSaveBar();
+  }
+}
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const mk = (max, q) => { const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k)); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); };
+    let photo, size = 1400, q = .8; do { photo = mk(size, q); size *= .85; q -= .05; } while (photo.length > 700000 && size > 300);
+    return { photo, thumb: mk(360, .68) };
+  } finally { URL.revokeObjectURL(url); }
+}
+const warnText = r => [r.dup && '已經有相同檔名的照片，預設不加入', ...(r.warn || []), r.imgErr].filter(Boolean).join('。');
+function drawRows() {
+  const v = (r, k, l, cls = '') => `<label class="${cls}">${l}<input data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${r[k] ?? ''}"></label>`;
+  $('#irows').innerHTML = rows.map(r => { const m = catOf(r.cat).mode, L = LABELS[m];
+    return `<div class="irow ${r.dup ? 'dup' : ''}" data-row="${r.id}"><div class="pic">${r.thumb ? `<img src="${r.thumb}" alt="">` : r.loading ? '讀取中' : '沒有照片'}</div><div><div class="fn">${esc(r.fileName || '手動新增')}${r.seq && r.cat ? `<br><b>編號 ${esc(codeBase(r.cat, r.seq))}</b>${codeUsed(codeBase(r.cat, r.seq)) ? ' 已被使用，會改編新號' : ''}` : ''}</div><div class="ifs">
+    <label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v(r, 'inch', '吋數') : ''}${v(r, 'l', L[0] + ' cm')}${v(r, 'w', L[1] + ' cm')}${v(r, 'h', L[2] + ' cm')}${v(r, 'qty', '數量')}
+    <label class="w2">來自哪個展<input data-k="origin" list="dlExh" value="${esc(r.origin)}"></label><label class="w4">備註<input data-k="note" value="${esc(r.note)}"></label></div><div class="warn">${esc(warnText(r))}</div></div>
+    <div class="rm"><label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入</label><button class="btn ghost sm" data-a="rmrow" data-id="${r.id}">拿掉</button></div></div>`; }).join('');
+  drawSaveBar();
+}
+function drawSaveBar() {
+  const b = $('#impbar'); if (!b || impBusy) return; const on = rows.filter(r => !r.skip); b.classList.toggle('hidden', !rows.length); if (!rows.length) return;
+  const n = on.reduce((s, r) => s + (Math.round(r.qty) || 1), 0), bad = on.filter(r => !r.cat).length, ld = on.some(r => r.loading);
+  b.innerHTML = `<span>${bad ? bad + ' 筆還沒選品項' : ld ? '照片處理中' : `共 ${n} 件`}</span><button class="btn primary" data-a="saveimp" ${!on.length || bad || ld ? 'disabled' : ''}>建立 ${n} 件庫存</button><button class="btn" data-a="clearrows">全部清除</button>`;
+}
+const codeBase = (cat, n) => (catOf(cat).prefix || '物') + '-' + String(n).padStart(3, '0');
+const codeUsed = b => items.some(i => i.code === b || String(i.code || '').startsWith(b + '-'));
+function codeMaker(pending) { // 檔名有序號就沿用；序號已被使用才往後編新號
+  const max = {}, used = new Set(), bump = (p, n) => max[p] = Math.max(max[p] || 0, n);
+  for (const i of items) { const m = String(i.code || '').match(/^(.+?)-(\d+)(-\d+)?$/); if (m) { bump(m[1], +m[2]); used.add(m[1] + '-' + m[2]); } }
+  for (const r of pending) if (r.seq) bump(catOf(r.cat).prefix || '物', r.seq);
+  return r => { const p = catOf(r.cat).prefix || '物'; let b = r.seq ? codeBase(r.cat, r.seq) : ''; if (!b || used.has(b)) b = codeBase(r.cat, bump(p, (max[p] || 0) + 1)); used.add(b); return b; };
+}
+async function saveImport() {
+  if (impBusy) return; impBusy = true; const b = $('#impbar'), on = rows.filter(r => !r.skip), next = codeMaker(on), org = $('#iOrigin').value.trim(), loc = $('#iLoc').value.trim(), t = Date.now(); let made = 0;
+  try {
+    for (const [x, r] of on.entries()) {
+      b.innerHTML = `<span>儲存中 ${x + 1} / ${on.length}，請不要關閉頁面</span>`;
+      const ops = [], pid = r.photo ? r.id : null; if (pid) ops.push([C_PHOTOS, pid, { data: r.photo }]);
+      const n = Math.min(99, Math.round(r.qty) || 1), base = next(r);
+      for (let k = 0; k < n; k++) ops.push([C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: 'in', use: null, removed: null, history: [{ t: 'in', date: today(), by: me }], createdAt: t + x }]);
+      await store.write(ops); made += n; rows = rows.filter(y => y !== r);
+    }
+    toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...F0 }; if ($('#fQ')) { $('#fQ').value = ''; $('#fSort').value = 'new'; } go('list');
+  } catch (e) { impBusy = false; drawRows(); toast((made ? `已建立 ${made} 件，其餘未完成。` : '') + errMsg(e), true); }
+}
+
+/* ===== 品項設定 ===== */
+let draft = [];
+function buildCats() { draft = structuredClone(cats); drawCats(); }
+function drawCats() {
+  $('#v-cats').innerHTML = `<h2>品項設定</h2><p class="lead">可以自行增加品項。檔名裡出現「辨識關鍵字」就會自動歸到該品項，多個關鍵字用逗號分開。</p><div class="clist">${draft.map((c, i) => { const n = items.filter(x => x.cat === c.id).length;
+    return `<div class="crow" data-i="${i}"><div class="cnt num" title="目前件數">${n}</div><label>名稱<input data-k="name" value="${esc(c.name)}"></label><label>編號字首<input data-k="prefix" maxlength="4" value="${esc(c.prefix)}"></label><label class="w3">尺寸類型<select data-k="mode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${c.mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="w3">辨識關鍵字<input data-k="keywords" value="${esc(c.keywords)}"></label><button class="btn danger sm w3" data-a="delcat" data-i="${i}" ${n ? 'disabled title="還有庫存使用這個品項，不能刪除"' : ''}>刪除</button></div>`; }).join('')}</div>
+  <button class="btn" data-a="addcat">新增品項</button> <button class="btn primary" data-a="savecats">儲存設定</button><p class="ferr" id="cErr"></p>`;
+  $('#v-cats').oninput = e => { const i = e.target.closest('.crow')?.dataset.i, k = e.target.dataset.k; if (k) draft[i][k] = e.target.value; };
+}
+async function saveCats() {
+  const c = draft.map(x => ({ id: x.id, name: x.name.trim(), prefix: x.prefix.trim() || x.name.trim().slice(0, 1), mode: x.mode, keywords: x.keywords.trim() }));
+  const bad = c.some(x => !x.name) ? '每個品項都要有名稱。' : !c.length ? '至少要有一個品項。' : new Set(c.map(x => x.name)).size < c.length ? '品項名稱重複了。' : new Set(c.map(x => x.prefix)).size < c.length ? '編號字首重複了，請改成不同的字。' : '';
+  if (bad) return $('#cErr').textContent = bad;
+  try { await store.write([[C_CONF, 'main', { categories: c }]]); toast('品項設定已儲存'); } catch (e) { toast(errMsg(e), true); }
+}
+
+/* ===== 對話框（點外面或按 ESC 不會關閉） ===== */
+function modal(html, wide) { const m = document.createElement('div'); m.className = 'modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.innerHTML = `<div class="box ${wide ? 'wide' : ''}">${html}</div>`; $('#modals').append(m); (m.querySelector('[autofocus]') || m.querySelector('button,input'))?.focus({ preventScroll: true }); return m; }
+function form(m, fn) {
+  m.querySelector('form').onsubmit = async e => { e.preventDefault(); const b = m.querySelector('[type=submit]'), er = m.querySelector('.ferr'); er.textContent = ''; b.disabled = true;
+    try { await fn(new FormData(e.target)); m.remove(); } catch (x) { console.error(x); er.textContent = errMsg(x); } b.disabled = false; };
+}
+const foot = t => `<p class="ferr" role="alert"></p><div class="mfoot"><button type="button" class="btn" data-a="close">取消</button><button class="btn primary" type="submit">${t}</button></div>`;
+const names = a => a.length > 6 ? a.slice(0, 6).map(i => i.code).join('、') + ` 等 ${a.length} 件` : a.map(i => i.code).join('、');
+const byIds = s => String(s).split(',').map(id => items.find(i => i.id === id)).filter(Boolean);
+function openItem(id) {
+  $$('.modal.det1').forEach(m => m.remove());
+  const i = items.find(x => x.id === id); if (!i) return; const c = catOf(i.cat), B = (a, t, k = '') => `<button class="btn ${k}" data-a="${a}" data-ids="${i.id}">${t}</button>`;
+  const acts = i.status === 'in' ? B('use','選用','primary') + B('edit','編輯資料') + B('remove','移出庫存') : i.status === 'out' ? B('restore','放回庫存','primary') + B('edit','編輯資料') + B('delete','永久刪除','danger') : B('back','歸還入庫','primary') + B('move','轉到其他展') + B('edituse','修改使用資料') + B('edit','編輯資料') + B('remove','移出庫存');
+  const u = i.use, R = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
+  const m = modal(`<div class="mhead"><h3>${esc(c.name)} ${esc(i.code)}</h3><button class="btn sm" data-a="close">關閉</button></div><div class="det"><div class="bigpic">${i.thumb ? `<img src="${esc(i.thumb)}" alt="${esc(c.name + ' ' + i.code)}">` : '沒有照片'}</div><div><div class="dim" style="font-size:22px">${dimText(i)}</div>${stTag(i)}
+  <dl>${u ? R('用在哪個展', u.exhibition) + R('出庫日', fd(u.out)) + (i.status === 'temp' ? R('預計歸還', fd(u.due) || '未定') : '') + R('經手人', u.by) + R('使用備註', u.note) : ''}${i.removed ? R('移出原因', i.removed.reason) + R('移出日', fd(i.removed.date)) + R('說明', i.removed.note) : ''}${R('原來來自', i.origin)}${R('存放位置', i.location)}${R('備註', i.note)}${R('照片檔名', i.fileName)}</dl><div class="acts2">${acts}</div></div></div><h3>使用紀錄</h3><ul class="hist">${[...(i.history || [])].reverse().map(histLine).join('') || '<li>還沒有紀錄</li>'}</ul>`, true);
+  m.classList.add('det1'); m.dataset.item = id;
+  if (i.photoId) store.get(C_PHOTOS, i.photoId).then(p => { const g = $('.bigpic img', m); if (p?.data && g) g.src = p.data; }).catch(() => {});
+}
+function histLine(h) {
+  const t = { in: '建立庫存', perm: '常設展使用：' + h.exhibition, temp: '特展使用：' + h.exhibition, back: '歸還入庫' + (h.exhibition ? '，來自 ' + h.exhibition : ''), out: '移出庫存：' + h.reason, restore: '放回庫存' }[h.t] || '';
+  return `<li>${esc(t)}<small class="num">${esc([fd(h.date) + (h.t === 'temp' ? '–' + (fd(h.due) || '未定') : ''), h.person || h.by, h.note].filter(Boolean).join('，'))}</small></li>`;
+}
+const reopen = ids => { const m = $('.modal.det1'); if (m && ids.includes(m.dataset.item)) openItem(m.dataset.item); };
+
+function useDialog(ids, mode) { // use 選用／move 轉展／edit 修改
+  const a = byIds(ids); if (!a.length) return; const one = a.length === 1 ? a[0] : null, u = mode === 'edit' ? one.use : null, k = u ? one.status : 'temp';
+  const org = mode === 'move' ? one.use?.exhibition : one?.origin;
+  const m = modal(`<form><h3>${{ use: '選用', move: '轉到其他展', edit: '修改使用資料' }[mode]}：${esc(names(a))}</h3><div class="kinds">
+  <label><input type="radio" name="kind" value="temp" ${k === 'temp' ? 'checked' : ''}><span><b>特展用</b><small>有出庫與歸還時間</small></span></label><label><input type="radio" name="kind" value="perm" ${k === 'perm' ? 'checked' : ''}><span><b>常設展用</b><small>長久使用</small></span></label></div>
+  <div class="field"><label for="uEx">要使用到哪個展</label><input id="uEx" name="ex" list="dlExh" required value="${esc(u?.exhibition)}"></div>
+  <div class="field"><label for="uOr">原來來自哪個展</label><input id="uOr" name="origin" list="dlExh" value="${esc(org)}" placeholder="${one ? '' : '留空則保留各物件原本的資料'}"></div>
+  <div class="cols"><div class="field"><label for="uOut">出庫日</label><input id="uOut" name="out" type="date" required value="${u?.out || today()}"></div><div class="field" id="uDueF"><label for="uDue">預計歸還日</label><input id="uDue" name="due" type="date" value="${u?.due || ''}"></div></div>
+  <div class="field"><label for="uBy">經手人</label><input id="uBy" name="by" value="${esc(u?.by)}"></div><div class="field"><label for="uNote">備註</label><input id="uNote" name="note" value="${esc(u?.note)}"></div>${foot(mode === 'edit' ? '儲存修改' : '確認出庫')}</form>`);
+  const sy = () => $('#uDueF', m).classList.toggle('hidden', $('[name=kind]:checked', m).value === 'perm'); $$('[name=kind]', m).forEach(r => r.onchange = sy); sy();
+  form(m, async f => {
+    const g = n => String(f.get(n) || '').trim(), kind = g('kind'), use = { exhibition: g('ex'), out: g('out'), due: kind === 'temp' ? g('due') : '', by: g('by'), note: g('note') };
+    if (!use.exhibition) throw userErr('請填寫要使用到哪個展。');
+    if (use.due && use.due < use.out) throw userErr('預計歸還日不能早於出庫日。');
+    const h = { t: kind, date: use.out, due: use.due, exhibition: use.exhibition, person: use.by, by: me, note: use.note }, ii = a.map(i => i.id);
+    await store.change(ii, i => {
+      if (mode === 'use' && i.status !== 'in') throw userErr(`${i.code} 剛剛已經被選用到「${i.use?.exhibition || ST[i.status]}」，請重新挑選。`);
+      if (mode !== 'use' && i.status !== 'perm' && i.status !== 'temp') throw userErr(`${i.code} 的狀態已經變更，請重新開啟。`);
+      const hs = [...(i.history || [])]; if (mode === 'edit') { const x = hs.findLastIndex(z => z.t === 'perm' || z.t === 'temp'); if (x >= 0) hs[x] = h; else hs.push(h); } else hs.push(h);
+      return { status: kind, use, origin: g('origin') || (one ? '' : i.origin || ''), history: hs };
+    });
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(mode === 'edit' ? '已儲存修改' : `${a.length} 件已出庫到「${use.exhibition}」`);
+  });
+}
+function backDialog(ids) {
+  const a = byIds(ids); if (!a.length) return; const one = a.length === 1 ? a[0] : null;
+  const m = modal(`<form><h3>歸還入庫：${esc(names(a))}</h3><p class="lead">歸還後，「原來來自哪個展」會改成這次使用的展覽，之前的紀錄都會保留。</p><div class="cols"><div class="field"><label for="bD">歸還日</label><input id="bD" name="date" type="date" required value="${today()}"></div><div class="field"><label for="bL">存放位置</label><input id="bL" name="loc" list="dlLoc" value="${esc(one?.location)}" placeholder="${one ? '' : '留空則不變'}"></div></div>
+  <div class="field"><label for="bN">歸還狀況</label><input id="bN" name="note" placeholder="例：右下角有刮痕"></div><label class="check"><input type="checkbox" name="add"> 把歸還狀況加到物件備註</label>${foot('確認歸還')}</form>`);
+  form(m, async f => { const ii = a.map(i => i.id), note = f.get('note').trim(), loc = f.get('loc').trim();
+    await store.change(ii, i => { if (i.status !== 'perm' && i.status !== 'temp') throw userErr(`${i.code} 已經不在使用中。`);
+      return { status: 'in', use: null, origin: i.use?.exhibition || i.origin || '', location: loc || (one ? '' : i.location || ''), note: f.get('add') && note ? [i.note, note].filter(Boolean).join('；') : i.note || '', history: [...(i.history || []), { t: 'back', date: f.get('date'), exhibition: i.use?.exhibition || '', by: me, note }] }; });
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${a.length} 件已歸還入庫`); });
+}
+function removeDialog(ids) {
+  const a = byIds(ids); if (!a.length) return;
+  const m = modal(`<form><h3>移出庫存：${esc(names(a))}</h3><p class="lead">移出後不會再出現在配對結果，資料仍保留在「已移出」，之後可以放回。</p><div class="cols"><div class="field"><label for="rR">原因</label><select id="rR" name="reason">${['報廢','損壞','贈送','售出','遺失','歸還原單位','其他'].map(x => `<option>${x}</option>`).join('')}</select></div><div class="field"><label for="rD">移出日</label><input id="rD" name="date" type="date" required value="${today()}"></div></div><div class="field"><label for="rN">說明</label><input id="rN" name="note"></div>${foot('移出庫存')}</form>`);
+  form(m, async f => { const ii = a.map(i => i.id), r = { reason: f.get('reason'), date: f.get('date'), note: f.get('note').trim() };
+    await store.change(ii, i => { if (i.status === 'out') throw userErr(`${i.code} 已經移出了。`); return { status: 'out', use: null, removed: r, history: [...(i.history || []), { t: 'out', by: me, ...r }] }; });
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${a.length} 件已移出庫存`); });
+}
+function editDialog(id) {
+  const i = byIds(id)[0]; if (!i) return; let np = null;
+  const m = modal(`<form><h3>編輯 ${esc(i.code)}</h3><div class="cols"><div class="field"><label for="eCat">品項</label><select id="eCat" name="cat">${catOpts(i.cat)}</select></div><div class="field"><label for="eCode">編號</label><input id="eCode" name="code" required value="${esc(i.code)}"></div></div>
+  <div class="field" id="eInF"><label for="eIn">吋數</label><input id="eIn" name="inch" type="number" min="0" step="any" value="${i.inch ?? ''}"></div><div class="c3">${['l','w','h'].map(k => `<div class="field"><label for="e_${k}"></label><input id="e_${k}" name="${k}" type="number" inputmode="decimal" min="0" step="any" value="${i[k] ?? ''}"></div>`).join('')}</div>
+  <div class="cols"><div class="field"><label for="eO">原來來自哪個展</label><input id="eO" name="origin" list="dlExh" value="${esc(i.origin)}"></div><div class="field"><label for="eL">存放位置</label><input id="eL" name="location" list="dlLoc" value="${esc(i.location)}"></div></div><div class="field"><label for="eN">備註</label><textarea id="eN" name="note">${esc(i.note)}</textarea></div>
+  <div class="field"><label for="eP">更換照片</label><input id="eP" type="file" accept="image/*"></div>${foot('儲存資料')}</form>`);
+  const sy = () => { const md = catOf($('#eCat', m).value).mode; ['l','w','h'].forEach((k, x) => $(`[for=e_${k}]`, m).textContent = LABELS[md][x] + '（cm）'); $('#eInF', m).classList.toggle('hidden', md !== 'screen'); }; $('#eCat', m).onchange = sy; sy();
+  form(m, async f => {
+    const code = f.get('code').trim(); if (items.some(x => x.id !== i.id && x.code === code)) throw userErr(`編號 ${code} 已經有其他物件使用。`);
+    const file = $('#eP', m).files[0]; if (file) try { np = await shrink(file); } catch { throw userErr('這張照片讀取失敗，請改用 JPG 或 PNG。'); }
+    const d = { cat: f.get('cat'), code, inch: catOf(f.get('cat')).mode === 'screen' ? numOr(f.get('inch')) : null, l: numOr(f.get('l')), w: numOr(f.get('w')), h: numOr(f.get('h')), origin: f.get('origin').trim(), location: f.get('location').trim(), note: f.get('note').trim() }, ops = [];
+    if (np) { d.photoId = uid(); d.thumb = np.thumb; ops.push([C_PHOTOS, d.photoId, { data: np.photo }], ...dropPhoto(i)); }
+    await store.write([[C_ITEMS, i.id, d], ...ops]); reopen([i.id]); toast('已儲存');
+  });
+}
+const dropPhoto = i => i.photoId && !items.some(x => x.id !== i.id && x.photoId === i.photoId) ? [[C_PHOTOS, i.photoId, null]] : [];
+function deleteDialog(id) {
+  const i = byIds(id)[0]; if (!i) return;
+  const m = modal(`<form><h3>永久刪除 ${esc(i.code)}？</h3><p class="lead">照片、資料和使用紀錄都會刪除，無法復原。</p>${foot('永久刪除')}</form>`);
+  form(m, async () => { await store.write([[C_ITEMS, i.id, null], ...dropPhoto(i)]); $$('.modal.det1').forEach(x => x.remove()); toast('已刪除'); });
+}
+async function restore(id) { try { await store.change([id], i => ({ status: 'in', use: null, removed: null, history: [...(i.history || []), { t: 'restore', date: today(), by: me }] })); reopen([id]); toast('已放回庫存'); } catch (e) { toast(errMsg(e), true); } }
+function csv() {
+  const H = ['編號','品項','吋數','長(寬)cm','寬(高)cm','高(厚)cm','狀態','用在哪個展','出庫日','預計歸還日','原來來自','存放位置','備註','移出原因','移出日','照片檔名'];
+  const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replaceAll('"', '""') + '"'; };
+  const t = [H, ...filtered().map(i => [i.code, catOf(i.cat).name, i.inch, i.l, i.w, i.h, isLate(i) ? '逾期未歸' : ST[i.status], i.use?.exhibition, i.use?.out, i.use?.due, i.origin, i.location, i.note, i.removed?.reason, i.removed?.date, i.fileName])].map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv' })); a.download = `圖威庫存_${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ===== 事件 ===== */
+const ACT = {
+  demo: () => startDemo(), view: d => go(d.v), logout: async () => { if (rows.length && !confirm('還有照片沒建立成庫存，確定要離開嗎？')) return; isDemo ? leave() : await fb.Au.signOut(fb.auth); },
+  fst: d => { filt.st = d.v; limit = 60; drawList(); }, fcat: d => { filt.cat = d.v; limit = 60; drawList(); }, more: () => { limit += 60; drawList(); }, csv,
+  open: d => openItem(d.id), close: (d, el) => el.closest('.modal').remove(), clearsel: () => { sel.clear(); refresh(); },
+  use: d => useDialog(d.ids, 'use'), move: d => useDialog(d.ids, 'move'), edituse: d => useDialog(d.ids, 'edit'), back: d => backDialog(d.ids), remove: d => removeDialog(d.ids), edit: d => editDialog(d.ids), delete: d => deleteDialog(d.ids), restore: d => restore(d.ids),
+  addblank: () => { rows.unshift({ id: uid(), fileName: '', cat: $('#iCat').value, qty: 1, note: '', origin: '', touched: true }); drawRows(); }, rmrow: d => { rows = rows.filter(r => r.id !== d.id); drawRows(); }, clearrows: () => { rows = []; drawRows(); }, saveimp: saveImport,
+  addcat: () => { draft.push({ id: 'c' + uid(), name: '', prefix: '', mode: 'box', keywords: '' }); drawCats(); $('.crow:last-child [data-k=name]').focus(); }, delcat: d => { draft.splice(d.i, 1); drawCats(); }, savecats: saveCats
+};
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el); });
+document.addEventListener('change', e => { const id = e.target.dataset?.sel; if (id) { e.target.checked ? sel.add(id) : sel.delete(id); e.target.closest('.card')?.classList.toggle('sel', e.target.checked); drawSel(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.drop label')) { e.preventDefault(); e.target.querySelector('input').click(); } });
+addEventListener('beforeunload', e => { if (rows.length || impBusy) e.preventDefault(); });
+
+/* ===== 試用範例 ===== */
+function startDemo() {
+  isDemo = true; const s = memStore(), day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), ops = [], cnt = {};
+  const art = (m, l, w, h) => { const c = { box: '#d3e4e6', flat: '#dfe6ea', screen: '#33403f' }[m], k = 150 / Math.max(l, (m === 'box' ? h : w)), a = l * k, b = (m === 'box' ? h : w) * k, x = 160 - a / 2, y = 205 - b, o = m === 'box' ? 26 : 5;
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><rect width="320" height="240" fill="#cfc9bf"/><rect y="190" width="320" height="50" fill="#a9a094"/><path d="M${x} ${y}l${o} -${o * .7}h${a}l-${o} ${o * .7}zM${x + a} ${y}l${o} -${o * .7}v${b}l-${o} ${o * .7}z" fill="${c}" stroke="#7f9396" opacity=".8"/><rect x="${x}" y="${y}" width="${a}" height="${b}" fill="${c}" stroke="#7f9396" stroke-width="2" opacity=".9"/></svg>`); };
+  const add = (fn, st = 'in', use = null, loc = 'A 架') => { const p = parseName(fn, '', 'cm', '', DEFAULT_CATS), c = DEFAULT_CATS.find(x => x.id === p.cat); cnt[c.id] = (cnt[c.id] || 0) + 1;
+    const h = [{ t: 'in', date: day(-120), by: '範例' }]; if (use) h.push({ t: st, date: use.out, due: use.due, exhibition: use.exhibition, person: use.by, by: '範例', note: '' });
+    ops.push([C_ITEMS, uid(), { code: c.prefix + '-' + String(cnt[c.id]).padStart(3, '0'), cat: c.id, l: p.l, w: p.w, h: p.h, inch: p.inch, note: p.note, origin: p.origin, location: loc, thumb: art(c.mode, p.l || 40, p.w || 30, p.h || 40), photoId: null, fileName: fn, status: st, use, removed: null, history: h, createdAt: Date.now() - ops.length * 1000 }]); };
+  add('01-壓克力罩-60x40x50H-邊角刮傷-1個.jpg'); add('壓克力罩_62x42x55_嘉博葉王展.jpg'); add('壓克力罩_40x60x45.jpg', 'in', null, 'B 架'); add('壓克力罩_80x50x60_含底座.jpg'); add('壓克力罩_30x30x40.jpg', 'temp', { exhibition: '非關公民', out: day(-40), due: day(-3), by: '昆毅', note: '' }); add('壓克力罩_60x45x50.jpg', 'perm', { exhibition: '館史常設展', out: day(-200), due: '', by: '珊君', note: '' });
+  add('壓克力平板_120x80_5mm.jpg'); add('壓克力平板_90x60_3mm_透明.jpg'); add('壓克力平板_60x60_10mm_霧面.jpg');
+  add('螢幕_55吋_123x71x6_含壁掛架.jpg'); add('螢幕_43吋_97x56x6.jpg', 'temp', { exhibition: '嘉博-葉王展', out: day(-10), due: day(50), by: '俊偉', note: '' }); add('螢幕_24吋_54x32x5_觸控.jpg');
+  add('電腦主機_18x18x5_i5_16G.jpg'); add('電腦主機_40x18x38_含顯卡.jpg'); add('像框_A3_黑色鋁框.jpg'); add('像框_60x45x2_木框.jpg');
+  s.write(ops).then(() => enter(s, '試用'));
+}
+</script>
+</body>
+</html>
