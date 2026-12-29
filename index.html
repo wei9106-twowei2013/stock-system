@@ -73,6 +73,10 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .chip.late b{color:var(--late)} .chip.late.on b{color:#fff}
 .tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;margin:14px 0}
 .tools select{width:auto}
+.selrow{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap;margin:0 0 12px;min-height:34px}
+.selrow .hint{font-size:13px;color:var(--muted)}
+.btn.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand-dark);font-weight:700}
+.picking .card .open{cursor:pointer;user-select:none;-webkit-user-select:none}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:14px}
 .card{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column}
@@ -403,8 +407,8 @@ function fireStore() {
     sub: (c, cb, er) => F.onSnapshot(F.collection(db, c), s => cb(s.docs.map(d => ({ ...d.data(), id: d.id }))), er),
     get: async (c, id) => { const d = await F.getDoc(F.doc(db, c, id)); return d.exists() ? d.data() : null; },
     write: async ops => { need(); const b = F.writeBatch(db); for (const [c, id, data] of ops) data === null ? b.delete(F.doc(db, c, id)) : b.set(F.doc(db, c, id), data, { merge: true }); await b.commit(); },
-    change: async (ids, fn) => { need(); await F.runTransaction(db, async tx => {
-      const ds = []; for (const id of ids) ds.push(await tx.get(F.doc(db, C_ITEMS, id)));
+    change: async (ids, fn) => { need(); if (ids.length > 400) throw userErr('一次最多處理 400 件，請分批選取。'); await F.runTransaction(db, async tx => {
+      const ds = await Promise.all(ids.map(id => tx.get(F.doc(db, C_ITEMS, id))));
       const ps = ds.map((d, i) => { if (!d.exists()) throw userErr('有物件已被其他人刪除，請重新選擇。'); return fn({ ...d.data(), id: ids[i] }); });
       ps.forEach((p, i) => tx.update(F.doc(db, C_ITEMS, ids[i]), p));
     }); },
@@ -426,7 +430,9 @@ function memStore() {
 /* ===== 狀態 ===== */
 let items = [], cats = DEFAULT_CATS, notices = [], unsubs = [], isDemo = false, me = '', view = 'list';
 const sel = new Set();
-const F0 = { st: 'active', cat: '', q: '', sort: 'new' }; let filt = { ...F0 }, limit = 60;
+const SORTS = { code: '編號（小到大）', size: '第一個尺寸（小到大）', status: '在庫 → 離庫', old: '加入日期（舊到新）', new: '加入日期（新到舊）', due: '歸還日（近到遠）' };
+const F0 = { st: 'active', cat: '', q: '' }; let filt = { ...F0, sort: 'code' }, limit = 60, picking = false, lastPick = null;
+try { const v = localStorage.getItem('stock-sort'); if (SORTS[v]) filt.sort = v; } catch {}
 let rows = [], impBusy = false;
 const catOf = id => cats.find(c => c.id === id) || { id, name: '未分類', prefix: '物', mode: 'box' };
 const isLate = it => it.status === 'temp' && it.use?.due && it.use.due < today();
@@ -458,7 +464,7 @@ function enter(s, name) {
   go('list');
 }
 function leave() {
-  unsubs.forEach(u => u()); unsubs = []; items = []; rows = []; sel.clear(); store = null; isDemo = false; filt = { ...F0 };
+  unsubs.forEach(u => u()); unsubs = []; items = []; rows = []; sel.clear(); store = null; isDemo = false; picking = false; lastPick = null; filt = { ...filt, ...F0 };
   $$('.modal').forEach(m => m.remove()); ['list','match','import','cats'].forEach(v => $('#v-' + v).innerHTML = '');
   $('#selbar').classList.add('hidden');
   $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden');
@@ -500,20 +506,42 @@ const catOpts = (v, blank) => (blank ? `<option value="">${blank}</option>` : ''
 function buildList() {
   $('#v-list').innerHTML = `<div class="chips" id="fSt"></div><div class="chips" id="fCat"></div>
   <div class="tools"><input id="fQ" type="search" placeholder="搜尋編號、尺寸、備註、展覽、位置" aria-label="搜尋庫存">
-  <select id="fSort" aria-label="排序"><option value="new">最新加入</option><option value="code">依編號</option><option value="big">尺寸大到小</option><option value="due">歸還日近到遠</option></select>
-  <button class="btn" data-a="csv">匯出 Excel 清單</button></div><div id="listOut"></div>`;
+  <select id="fSort" aria-label="排列順序">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
+  <button class="btn" data-a="csv">匯出 Excel 清單</button></div><div class="selrow" id="selrow"></div><div id="listOut"></div>`;
   $('#fQ').value = filt.q; $('#fSort').value = filt.sort;
   $('#fQ').oninput = e => { filt.q = e.target.value; limit = 60; drawList(); };
-  $('#fSort').onchange = e => { filt.sort = e.target.value; drawList(); };
+  $('#fSort').onchange = e => { filt.sort = e.target.value; try { localStorage.setItem('stock-sort', filt.sort); } catch {} drawList(); };
 }
 const stOk = (i, s) => s === 'active' ? i.status !== 'out' : s === 'late' ? isLate(i) : i.status === s;
 const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
 function filtered() {
   const q = filt.q.normalize('NFKC').toLowerCase().replace(/(\d)\s*[×*]\s*(?=\d)/g, '$1x').split(/\s+/).filter(Boolean);
   const r = items.filter(i => stOk(i, filt.st) && (!filt.cat || i.cat === filt.cat) && q.every(w => hay(i).includes(w)));
-  const code = (a, b) => (a.code || '').localeCompare(b.code || '', 'zh-Hant', { numeric: true });
-  const big = i => i.inch ? i.inch * 1000 : (i.l || 0) * (i.w || 1) * (catOf(i.cat).mode === 'box' ? i.h || 1 : 1);
-  return r.sort({ new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || code(a, b), code, big: (a, b) => big(b) - big(a), due: (a, b) => (a.use?.due || '9999').localeCompare(b.use?.due || '9999') || code(a, b) }[filt.sort]);
+  const ci = i => { const n = cats.findIndex(c => c.id === i.cat); return n < 0 ? 999 : n; };
+  const code = (a, b) => ci(a) - ci(b) || (a.code || '').localeCompare(b.code || '', 'zh-Hant', { numeric: true });
+  const first = i => i.inch ? i.inch * 2.54 : i.l ?? Infinity, cmp = (x, y) => x === y ? 0 : x < y ? -1 : 1;
+  const so = { in: 0, temp: 1, perm: 2, out: 3 };
+  return r.sort({
+    code,
+    size: (a, b) => cmp(first(a), first(b)) || cmp(a.w ?? Infinity, b.w ?? Infinity) || cmp(a.h ?? Infinity, b.h ?? Infinity) || code(a, b),
+    status: (a, b) => so[a.status] - so[b.status] || code(a, b),
+    old: (a, b) => (a.createdAt || 0) - (b.createdAt || 0) || code(a, b),
+    new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0) || code(a, b),
+    due: (a, b) => (a.use?.due || '9999').localeCompare(b.use?.due || '9999') || code(a, b)
+  }[filt.sort]);
+}
+function drawSelRow() {
+  const b = $('#selrow'); if (!b) return; const r = filtered(), n = r.filter(i => sel.has(i.id)).length;
+  $('#listOut').classList.toggle('picking', picking); b.classList.toggle('hidden', !r.length);
+  b.innerHTML = `<label class="check"><input type="checkbox" id="selAll" ${n && n === r.length ? 'checked' : ''}> 全選目前 ${r.length} 件</label><button class="btn sm ${picking ? 'on' : ''}" data-a="picking" aria-pressed="${picking}">${picking ? '結束連續選取' : '連續選取'}</button><span class="hint">${picking ? '點照片就能選取或取消，按住 Shift 點可選一整段' : ''}</span>`;
+  $('#selAll').indeterminate = n > 0 && n < r.length;
+}
+function pick(id, on, range) { // range：從上次點的那件選到這件
+  const ids = filtered().map(i => i.id), a = ids.indexOf(lastPick), b = ids.indexOf(id);
+  const t = range && a >= 0 && b >= 0 ? ids.slice(Math.min(a, b), Math.max(a, b) + 1) : [id];
+  t.forEach(x => on ? sel.add(x) : sel.delete(x)); lastPick = id;
+  $$('#listOut [data-sel]').forEach(c => { c.checked = sel.has(c.dataset.sel); c.closest('.card').classList.toggle('sel', c.checked); });
+  drawSelRow(); drawSel();
 }
 function drawList() {
   if (!$('#fSt')) return;
@@ -524,13 +552,15 @@ function drawList() {
   $('#listOut').innerHTML = !items.length ? `<div class="empty">還沒有任何庫存。放入照片後，系統會依檔名建立資料。<br><button class="btn primary" data-a="view" data-v="import">放入照片</button></div>`
     : !r.length ? '<div class="empty">沒有符合條件的物件。</div>'
     : `<div class="grid">${r.slice(0, limit).map(card).join('')}</div>${r.length > limit ? `<button class="btn more" data-a="more">再顯示 ${Math.min(60, r.length - limit)} 件</button>` : ''}`;
+  drawSelRow(); if (view === 'list') drawSel();
 }
-const card = i => `<article class="card ${sel.has(i.id) ? 'sel' : ''}"><button class="open" data-a="open" data-id="${i.id}"><div class="pic">${thumb(i)}</div><div class="info"><div class="top1"><span>${esc(catOf(i.cat).name)}</span><span class="num">${esc(i.code)}</span></div><div class="dim">${dimText(i)}</div>${stTag(i)}<div class="sub">${esc(useText(i))}</div>${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div></button>${i.status !== 'out' ? `<label class="pick"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="選取 ${esc(i.code)}"></label>` : ''}</article>`;
+const card = i => `<article class="card ${sel.has(i.id) ? 'sel' : ''}"><button class="open" data-a="open" data-id="${i.id}"><div class="pic">${thumb(i)}</div><div class="info"><div class="top1"><span>${esc(catOf(i.cat).name)}</span><span class="num">${esc(i.code)}</span></div><div class="dim">${dimText(i)}</div>${stTag(i)}<div class="sub">${esc(useText(i))}</div>${i.note ? `<div class="sub">${esc(i.note)}</div>` : ''}</div></button><label class="pick"><input type="checkbox" data-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} aria-label="選取 ${esc(i.code)}"></label></article>`;
 function drawSel() {
   const b = $('#selbar'); if (view === 'import' || view === 'cats') return b.classList.add('hidden');
   const s = items.filter(i => sel.has(i.id)); b.classList.toggle('hidden', !s.length); if (!s.length) return;
-  const free = s.filter(i => i.status === 'in'), used = s.filter(i => i.status === 'perm' || i.status === 'temp');
-  b.innerHTML = `<span>已選 ${s.length} 件</span>${free.length ? `<button class="btn primary" data-a="use" data-ids="${free.map(i => i.id)}">選用 ${free.length} 件</button>` : ''}${used.length ? `<button class="btn ${free.length ? '' : 'primary'}" data-a="back" data-ids="${used.map(i => i.id)}">歸還 ${used.length} 件</button>` : ''}<button class="btn" data-a="remove" data-ids="${s.map(i => i.id)}">移出庫存</button><button class="btn ghost" data-a="clearsel">取消選取</button>`;
+  const free = s.filter(i => i.status === 'in'), used = s.filter(i => i.status === 'perm' || i.status === 'temp'), gone = s.filter(i => i.status === 'out'), live = [...free, ...used];
+  const shown = view === 'list' ? new Set(filtered().map(i => i.id)) : null, hid = shown ? s.filter(i => !shown.has(i.id)).length : 0, B = (a, t, l, k = '') => l.length ? `<button class="btn ${k}" data-a="${a}" data-ids="${l.map(i => i.id)}">${t}${l.length < s.length ? ` ${l.length} 件` : ''}</button>` : '';
+  b.innerHTML = `<span>已選 ${s.length} 件${hid ? `（${hid} 件不在目前畫面）` : ''}</span>` + B('use', '選用', free, 'primary') + B('back', '歸還', used) + B('restore', '放回庫存', gone) + B('remove', '移出庫存', live) + B('delete', '永久刪除', s, 'danger') + '<button class="btn ghost" data-a="clearsel">取消選取</button>';
 }
 
 /* ===== 尺寸配對 ===== */
@@ -668,7 +698,7 @@ async function saveImport() {
       for (let k = 0; k < n; k++) ops.push([C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: 'in', use: null, removed: null, history: [{ t: 'in', date: today(), by: me }], createdAt: t + x }]);
       await store.write(ops); made += n; rows = rows.filter(y => y !== r);
     }
-    toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...F0 }; if ($('#fQ')) { $('#fQ').value = ''; $('#fSort').value = 'new'; } go('list');
+    toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...filt, ...F0 }; if ($('#fQ')) $('#fQ').value = ''; go('list');
   } catch (e) { impBusy = false; drawRows(); toast((made ? `已建立 ${made} 件，其餘未完成。` : '') + errMsg(e), true); }
 }
 
@@ -769,12 +799,17 @@ function editDialog(id) {
   });
 }
 const dropPhoto = i => i.photoId && !items.some(x => x.id !== i.id && x.photoId === i.photoId) ? [[C_PHOTOS, i.photoId, null]] : [];
-function deleteDialog(id) {
-  const i = byIds(id)[0]; if (!i) return;
-  const m = modal(`<form><h3>永久刪除 ${esc(i.code)}？</h3><p class="lead">照片、資料和使用紀錄都會刪除，無法復原。</p>${foot('永久刪除')}</form>`);
-  form(m, async () => { await store.write([[C_ITEMS, i.id, null], ...dropPhoto(i)]); $$('.modal.det1').forEach(x => x.remove()); toast('已刪除'); });
+function deleteDialog(ids) {
+  const a = byIds(ids); if (!a.length) return; const n = a.length, busy = a.filter(i => i.status === 'perm' || i.status === 'temp').length;
+  const m = modal(`<form><h3>永久刪除 ${n > 1 ? n + ' 件' : esc(a[0].code)}？</h3><p class="lead">${n > 1 ? esc(names(a)) + '。' : ''}照片、資料和使用紀錄都會刪除，無法復原。${busy ? `<br><b class="d-dn">其中 ${busy} 件還在展場使用中。</b>` : ''}<br>報廢或送出的物件，建議改用「移出庫存」，紀錄會保留。</p>${n > 1 ? `<label class="check"><input type="checkbox" required> 我確定要永久刪除這 ${n} 件</label>` : ''}${foot('永久刪除')}</form>`);
+  form(m, async () => {
+    const del = new Set(a.map(i => i.id)), keep = new Set(items.filter(i => !del.has(i.id)).map(i => i.photoId)), ph = [...new Set(a.map(i => i.photoId).filter(p => p && !keep.has(p)))];
+    const ops = [...a.map(i => [C_ITEMS, i.id, null]), ...ph.map(p => [C_PHOTOS, p, null])];
+    for (let k = 0; k < ops.length; k += 400) await store.write(ops.slice(k, k + 400));
+    del.forEach(i => sel.delete(i)); $$('.modal.det1').forEach(x => x.remove()); refresh(); toast(`已刪除 ${n} 件`);
+  });
 }
-async function restore(id) { try { await store.change([id], i => ({ status: 'in', use: null, removed: null, history: [...(i.history || []), { t: 'restore', date: today(), by: me }] })); reopen([id]); toast('已放回庫存'); } catch (e) { toast(errMsg(e), true); } }
+async function restore(ids) { const ii = byIds(ids).map(i => i.id); try { await store.change(ii, i => { if (i.status !== 'out') throw userErr(`${i.code} 已經在庫存裡了。`); return { status: 'in', use: null, removed: null, history: [...(i.history || []), { t: 'restore', date: today(), by: me }] }; }); ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${ii.length} 件已放回庫存`); } catch (e) { toast(errMsg(e), true); } }
 function csv() {
   const H = ['編號','品項','吋數','長(寬)cm','寬(高)cm','高(厚)cm','狀態','用在哪個展','出庫日','預計歸還日','原來來自','存放位置','備註','移出原因','移出日','照片檔名'];
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replaceAll('"', '""') + '"'; };
@@ -786,15 +821,20 @@ function csv() {
 const ACT = {
   demo: () => startDemo(), view: d => go(d.v), logout: async () => { if (rows.length && !confirm('還有照片沒建立成庫存，確定要離開嗎？')) return; isDemo ? leave() : await fb.Au.signOut(fb.auth); },
   fst: d => { filt.st = d.v; limit = 60; drawList(); }, fcat: d => { filt.cat = d.v; limit = 60; drawList(); }, more: () => { limit += 60; drawList(); }, csv,
-  open: d => openItem(d.id), close: (d, el) => el.closest('.modal').remove(), clearsel: () => { sel.clear(); refresh(); },
+  open: (d, el, e) => picking && el.closest('#listOut') ? pick(d.id, !sel.has(d.id), e.shiftKey) : openItem(d.id), picking: () => { picking = !picking; drawSelRow(); }, close: (d, el) => el.closest('.modal').remove(), clearsel: () => { sel.clear(); refresh(); },
   use: d => useDialog(d.ids, 'use'), move: d => useDialog(d.ids, 'move'), edituse: d => useDialog(d.ids, 'edit'), back: d => backDialog(d.ids), remove: d => removeDialog(d.ids), edit: d => editDialog(d.ids), delete: d => deleteDialog(d.ids), restore: d => restore(d.ids),
   addblank: () => { rows.unshift({ id: uid(), fileName: '', cat: $('#iCat').value, qty: 1, note: '', origin: '', touched: true }); drawRows(); }, rmrow: d => { rows = rows.filter(r => r.id !== d.id); drawRows(); }, clearrows: () => { rows = []; drawRows(); }, saveimp: saveImport,
   zoom: d => zoomRow(d.id), closezoom: (d, el) => { el.closest('.modal').remove(); drawRows(); },
   big: (d, el) => { const z = el.classList.toggle('zoomed'); if (z) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; } },
   addcat: () => { draft.push({ id: 'c' + uid(), name: '', prefix: '', mode: 'box', keywords: '' }); drawCats(); $('.crow:last-child [data-k=name]').focus(); }, delcat: d => { draft.splice(d.i, 1); drawCats(); }, savecats: saveCats
 };
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el); });
-document.addEventListener('change', e => { const id = e.target.dataset?.sel; if (id) { e.target.checked ? sel.add(id) : sel.delete(id); e.target.closest('.card')?.classList.toggle('sel', e.target.checked); drawSel(); } });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el, e); });
+let shift = false; document.addEventListener('click', e => { shift = e.shiftKey; }, true);
+document.addEventListener('change', e => {
+  if (e.target.id === 'selAll') { const on = e.target.checked; filtered().forEach(i => on ? sel.add(i.id) : sel.delete(i.id)); lastPick = null; return drawList(); }
+  const id = e.target.dataset?.sel; if (!id) return;
+  if (e.target.closest('#listOut')) pick(id, e.target.checked, shift); else { e.target.checked ? sel.add(id) : sel.delete(id); drawSel(); }
+});
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.drop label')) { e.preventDefault(); e.target.querySelector('input').click(); } });
 addEventListener('beforeunload', e => { if (rows.length || impBusy) e.preventDefault(); });
 
