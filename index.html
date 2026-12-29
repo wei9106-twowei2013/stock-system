@@ -789,12 +789,25 @@ function backDialog(ids) {
       return { status: 'in', use: null, origin: i.use?.exhibition || i.origin || '', location: loc || (one ? '' : i.location || ''), note: f.get('add') && note ? [i.note, note].filter(Boolean).join('；') : i.note || '', history: [...(i.history || []), { t: 'back', date: f.get('date'), exhibition: i.use?.exhibition || '', by: me, note }] }; });
     ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${a.length} 件已歸還入庫`); });
 }
+const TO_USE = { 常設展用: 'perm', 特展用: 'temp' }; // 這兩種原因會連動到常設展／特展，不算離開庫存
 function removeDialog(ids) {
-  const a = byIds(ids); if (!a.length) return;
-  const m = modal(`<form><h3>移出庫存：${esc(names(a))}</h3><p class="lead">移出後不會再出現在配對結果，資料仍保留在「已移出」，之後可以放回。</p><div class="cols"><div class="field"><label for="rR">原因</label><select id="rR" name="reason">${['報廢','損壞','贈送','售出','遺失','歸還原單位','其他'].map(x => `<option>${x}</option>`).join('')}</select></div><div class="field"><label for="rD">移出日</label><input id="rD" name="date" type="date" required value="${today()}"></div></div><div class="field"><label for="rN">說明</label><input id="rN" name="note"></div>${foot('移出庫存')}</form>`);
-  form(m, async f => { const ii = a.map(i => i.id), r = { reason: f.get('reason'), date: f.get('date'), note: f.get('note').trim() };
-    await store.change(ii, i => { if (i.status === 'out') throw userErr(`${i.code} 已經移出了。`); return { status: 'out', use: null, removed: r, history: [...(i.history || []), { t: 'out', by: me, ...r }] }; });
-    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${a.length} 件已移出庫存`); });
+  const a = byIds(ids); if (!a.length) return; const was = new Map(a.map(i => [i.id, i.status]));
+  const m = modal(`<form><h3>移出庫存：${esc(names(a))}</h3><p class="lead" id="rTip"></p><div class="cols"><div class="field"><label for="rR">原因</label><select id="rR" name="reason">${[...Object.keys(TO_USE), '報廢','損壞','贈送','售出','遺失','歸還原單位','其他'].map(x => `<option>${x}</option>`).join('')}</select></div><div class="field"><label for="rD" id="rDl"></label><input id="rD" name="date" type="date" required value="${today()}"></div><div class="field" id="rDueF"><label for="rDue">預計歸還日</label><input id="rDue" name="due" type="date"></div></div>
+  <div class="field" id="rExF"><label for="rEx">用在哪個展</label><input id="rEx" name="ex" list="dlExh"></div><div class="field"><label for="rN">說明</label><input id="rN" name="note"></div>${foot('')}</form>`);
+  const sy = () => { const k = TO_USE[$('#rR', m).value]; $('#rExF', m).classList.toggle('hidden', !k); $('#rEx', m).required = !!k; $('#rDueF', m).classList.toggle('hidden', k !== 'temp'); $('#rDl', m).textContent = k ? '出庫日' : '移出日'; $('[type=submit]', m).textContent = k ? '確認出庫' : '移出庫存';
+    $('#rTip', m).textContent = k ? `會列在「${k === 'perm' ? '常設展' : '特展'}」並顯示用在哪個展，之後可以歸還入庫。` : '移出後不會再出現在配對結果，資料仍保留在「已移出」，之後可以放回。'; };
+  $('#rR', m).onchange = sy; sy();
+  form(m, async f => { const g = n => String(f.get(n) || '').trim(), ii = a.map(i => i.id), reason = g('reason'), kind = TO_USE[reason], date = g('date'), note = g('note'), r = { reason, date, note };
+    const use = kind ? { exhibition: g('ex'), out: date, due: kind === 'temp' ? g('due') : '', by: '', note } : null;
+    if (use && !use.exhibition) throw userErr('請填寫用在哪個展。');
+    if (use?.due && use.due < use.out) throw userErr('預計歸還日不能早於出庫日。');
+    await store.change(ii, i => {
+      if (i.status === 'out') throw userErr(`${i.code} 已經移出了。`);
+      if (i.status !== was.get(i.id)) throw userErr(`${i.code} 的狀態剛剛被其他人更改，請重新選取。`);
+      const hs = i.history || [];
+      return use ? { status: kind, use, origin: i.use?.exhibition || i.origin || '', history: [...hs, { t: kind, date, due: use.due, exhibition: use.exhibition, person: '', by: me, note }] } : { status: 'out', use: null, removed: r, history: [...hs, { t: 'out', by: me, ...r }] };
+    });
+    ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(use ? `${a.length} 件已出庫到「${use.exhibition}」` : `${a.length} 件已移出庫存`); });
 }
 function editDialog(id) {
   const i = byIds(id)[0]; if (!i) return; let np = null;
