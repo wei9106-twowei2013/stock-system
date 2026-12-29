@@ -143,6 +143,15 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10p
 dt{color:var(--muted);white-space:nowrap} dd{margin:0;overflow-wrap:anywhere}
 .acts2{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
 .det+h3{margin-top:20px}
+button.pic{border:0;padding:0;position:relative}
+.irow button.pic:not(:disabled){cursor:zoom-in} .irow button.pic:disabled{opacity:1}
+.irow button.pic:not(:disabled)::after{content:'看大圖';position:absolute;left:0;right:0;bottom:0;background:rgba(20,38,35,.68);color:#fff;font-size:12px;padding:2px 0}
+.box.xl{max-width:1240px}
+.view{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+.view .bigpic{height:74vh;cursor:zoom-in} .view .bigpic img{width:auto;max-width:100%;max-height:74vh}
+.view .bigpic.zoomed{display:block;overflow:auto;cursor:zoom-out} .view .bigpic.zoomed img{width:auto;max-width:none;max-height:none}
+.view .ifs{grid-template-columns:repeat(3,minmax(0,1fr))} .view .ifs .w2,.view .ifs .w4{grid-column:1/-1}
+.view .fn{font-size:13px;color:var(--muted);overflow-wrap:anywhere;margin-bottom:10px} .view .check{margin:12px 0}
 .hist{list-style:none;margin:0;padding:0;font-size:14px}
 .hist li{border-top:1px solid var(--line);padding:8px 0}
 .hist small{color:var(--muted);display:block}
@@ -162,6 +171,9 @@ dt{color:var(--muted);white-space:nowrap} dd{margin:0;overflow-wrap:anywhere}
   .ifs{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ifs .w2{grid-column:span 2} .ifs .w4{grid-column:1/-1}
   .crow{grid-template-columns:36px 1fr 1fr} .crow .w3{grid-column:1/-1}
+}
+@media (max-width:760px){
+  .view{grid-template-columns:1fr;gap:12px} .view .bigpic{height:46vh} .view .bigpic img{max-height:46vh}
 }
 @media (max-width:640px){
   main{padding:16px 14px 120px} header.top{padding:10px 14px} .who{display:none}
@@ -277,7 +289,7 @@ function detectCat(text, cats) {
   return best;
 }
 function parseName(fileName, path, defUnit, defCat, cats) {
-  let s = fileName.normalize('NFKC').replace(/\.[a-z][a-z0-9]{1,4}$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[-_ ]*(複製|拷貝|copy)(\s*\d+)?$/i, '').trim();
+  let s = fileName.normalize('NFKC').replace(/\(\s*([lwhdt])\s*\)/ig, '$1').replace(/\.[a-z][a-z0-9]{1,4}$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[-_ ]*(複製|拷貝|copy)(\s*\d+)?$/i, '').trim();
   const out = { cat: null, l: null, w: null, h: null, inch: null, qty: 1, seq: null, origin: '', note: '', warn: [] };
   // 圖威格式：序號-品項-長x寬x高H-備註-備註-數量
   const parts = s.split(/\s*[-–—－]\s*/).filter(Boolean);
@@ -576,9 +588,12 @@ function buildImport() {
   $('#iCat').onchange = $('#iUnit').onchange = () => { rows.forEach(r => { if (!r.touched && r.fileName) parseRow(r); }); drawRows(); };
   const d = $('#drop'); d.ondragover = e => { e.preventDefault(); d.classList.add('over'); }; d.ondragleave = () => d.classList.remove('over');
   d.ondrop = async e => { e.preventDefault(); d.classList.remove('over'); const es = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry?.()).filter(Boolean); const fs = [...e.dataTransfer.files]; addFiles(es.length ? (await Promise.all(es.map(walk))).flat() : fs); };
-  $('#irows').oninput = e => { const r = rows.find(x => x.id === e.target.closest('.irow')?.dataset.row), k = e.target.dataset.k; if (!r || !k) return; r.touched = true;
-    if (k === 'skip') r.skip = !e.target.checked; else if (k === 'cat') { r.cat = e.target.value; drawRows(); } else if (['note','origin'].includes(k)) r[k] = e.target.value; else r[k] = numOr(e.target.value); drawSaveBar(); };
+  $('#irows').oninput = e => rowInput(e, drawRows);
   drawRows();
+}
+function rowInput(e, redraw) {
+  const r = rows.find(x => x.id === e.target.closest('[data-row]')?.dataset.row), k = e.target.dataset.k; if (!r || !k) return; r.touched = true;
+  if (k === 'skip') r.skip = !e.target.checked; else if (k === 'cat') { r.cat = e.target.value; redraw(); } else if (['note','origin'].includes(k)) r[k] = e.target.value; else r[k] = numOr(e.target.value); drawSaveBar();
 }
 async function walk(en, p = '') {
   if (en.isFile) return new Promise(ok => en.file(f => { f._path = p + f.name; ok([f]); }, () => ok([])));
@@ -594,7 +609,7 @@ async function addFiles(fs) {
   drawRows();
   for (const [r, f] of add) {
     try { Object.assign(r, await shrink(f)); } catch { r.imgErr = /hei[cf]$/i.test(f.name) ? '這台電腦的瀏覽器讀不了 HEIC 照片，請轉成 JPG，或改用 iPhone／Mac 的 Safari 上傳' : '照片讀取失敗，只會建立文字資料'; }
-    r.loading = false; const el = $(`[data-row="${r.id}"] .pic`); if (el) el.innerHTML = r.thumb ? `<img src="${r.thumb}" alt="">` : '沒有照片';
+    r.loading = false; const el = $(`[data-row="${r.id}"] .pic`); if (el) { el.innerHTML = r.thumb ? `<img src="${r.thumb}" alt="">` : '沒有照片'; el.disabled = !r.thumb; }
     if (r.imgErr) { const w = $(`[data-row="${r.id}"] .warn`); if (w) w.textContent = warnText(r); } drawSaveBar();
   }
 }
@@ -608,14 +623,27 @@ async function shrink(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 const warnText = r => [r.dup && '已經有相同檔名的照片，預設不加入', ...(r.warn || []), r.imgErr].filter(Boolean).join('。');
+function rowFields(r) {
+  const m = catOf(r.cat).mode, L = LABELS[m], v = (k, l) => `<label>${l}<input data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${r[k] ?? ''}"></label>`;
+  return `<div class="ifs"><label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v('inch', '吋數') : ''}${v('l', L[0] + ' cm')}${v('w', L[1] + ' cm')}${v('h', L[2] + ' cm')}${v('qty', '數量')}
+    <label class="w2">來自哪個展<input data-k="origin" list="dlExh" value="${esc(r.origin)}"></label><label class="w4">備註<input data-k="note" value="${esc(r.note)}"></label></div><div class="warn">${esc(warnText(r))}</div>`;
+}
+const rowName = r => `${esc(r.fileName || '手動新增')}${r.seq && r.cat ? `<br><b>編號 ${esc(codeBase(r.cat, r.seq))}</b>${codeUsed(codeBase(r.cat, r.seq)) ? ' 已被使用，會改編新號' : ''}` : ''}`;
 function drawRows() {
-  const v = (r, k, l, cls = '') => `<label class="${cls}">${l}<input data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${r[k] ?? ''}"></label>`;
-  $('#irows').innerHTML = rows.map(r => { const m = catOf(r.cat).mode, L = LABELS[m];
-    return `<div class="irow ${r.dup ? 'dup' : ''}" data-row="${r.id}"><div class="pic">${r.thumb ? `<img src="${r.thumb}" alt="">` : r.loading ? '讀取中' : '沒有照片'}</div><div><div class="fn">${esc(r.fileName || '手動新增')}${r.seq && r.cat ? `<br><b>編號 ${esc(codeBase(r.cat, r.seq))}</b>${codeUsed(codeBase(r.cat, r.seq)) ? ' 已被使用，會改編新號' : ''}` : ''}</div><div class="ifs">
-    <label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v(r, 'inch', '吋數') : ''}${v(r, 'l', L[0] + ' cm')}${v(r, 'w', L[1] + ' cm')}${v(r, 'h', L[2] + ' cm')}${v(r, 'qty', '數量')}
-    <label class="w2">來自哪個展<input data-k="origin" list="dlExh" value="${esc(r.origin)}"></label><label class="w4">備註<input data-k="note" value="${esc(r.note)}"></label></div><div class="warn">${esc(warnText(r))}</div></div>
-    <div class="rm"><label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入</label><button class="btn ghost sm" data-a="rmrow" data-id="${r.id}">拿掉</button></div></div>`; }).join('');
+  $('#irows').innerHTML = rows.map(r => `<div class="irow ${r.dup ? 'dup' : ''}" data-row="${r.id}"><button class="pic" data-a="zoom" data-id="${r.id}" aria-label="看大圖並修改資料" ${r.thumb ? '' : 'disabled'}>${r.thumb ? `<img src="${r.thumb}" alt="">` : r.loading ? '讀取中' : '沒有照片'}</button><div><div class="fn">${rowName(r)}</div>${rowFields(r)}</div>
+    <div class="rm"><label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入</label><button class="btn ghost sm" data-a="rmrow" data-id="${r.id}">拿掉</button></div></div>`).join('');
   drawSaveBar();
+}
+/* 看大圖並修改：左邊照片、右邊欄位，可以逐張切換 */
+function zoomRow(id) {
+  const m = modal('', true), box = $('.box', m); box.classList.add('xl'); m.classList.add('zoom');
+  const draw = () => {
+    const ps = rows.filter(r => r.photo), n = ps.findIndex(r => r.id === id), r = ps[n]; if (!r) return m.remove();
+    box.innerHTML = `<div class="mhead"><h3>照片 ${n + 1} / ${ps.length}</h3><button class="btn sm" data-a="closezoom">完成</button></div><div class="view" data-row="${r.id}"><div class="bigpic" data-a="big" title="點一下放大或縮小"><img src="${r.photo}" alt="${esc(r.fileName)}"></div>
+    <div><div class="fn">${rowName(r)}</div>${rowFields(r)}<label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入庫存</label><div class="acts2"><button class="btn" data-go="-1" ${n ? '' : 'disabled'}>上一張</button><button class="btn primary" data-go="1" ${n < ps.length - 1 ? '' : 'disabled'}>下一張</button></div></div></div>`;
+    $$('[data-go]', box).forEach(b => b.onclick = () => { id = ps[n + +b.dataset.go].id; draw(); });
+  };
+  box.oninput = e => rowInput(e, draw); draw();
 }
 function drawSaveBar() {
   const b = $('#impbar'); if (!b || impBusy) return; const on = rows.filter(r => !r.skip); b.classList.toggle('hidden', !rows.length); if (!rows.length) return;
@@ -761,6 +789,8 @@ const ACT = {
   open: d => openItem(d.id), close: (d, el) => el.closest('.modal').remove(), clearsel: () => { sel.clear(); refresh(); },
   use: d => useDialog(d.ids, 'use'), move: d => useDialog(d.ids, 'move'), edituse: d => useDialog(d.ids, 'edit'), back: d => backDialog(d.ids), remove: d => removeDialog(d.ids), edit: d => editDialog(d.ids), delete: d => deleteDialog(d.ids), restore: d => restore(d.ids),
   addblank: () => { rows.unshift({ id: uid(), fileName: '', cat: $('#iCat').value, qty: 1, note: '', origin: '', touched: true }); drawRows(); }, rmrow: d => { rows = rows.filter(r => r.id !== d.id); drawRows(); }, clearrows: () => { rows = []; drawRows(); }, saveimp: saveImport,
+  zoom: d => zoomRow(d.id), closezoom: (d, el) => { el.closest('.modal').remove(); drawRows(); },
+  big: (d, el) => { const z = el.classList.toggle('zoomed'); if (z) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; } },
   addcat: () => { draft.push({ id: 'c' + uid(), name: '', prefix: '', mode: 'box', keywords: '' }); drawCats(); $('.crow:last-child [data-k=name]').focus(); }, delcat: d => { draft.splice(d.i, 1); drawCats(); }, savecats: saveCats
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el); });
