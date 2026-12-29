@@ -442,7 +442,7 @@ const isLate = it => it.status === 'temp' && it.use?.due && it.use.due < today()
 const ST = { in: '在庫', perm: '常設展使用中', temp: '特展使用中', out: '已移出庫存' };
 const stTag = it => isLate(it) ? '<span class="st s-late">特展使用中，逾期未歸</span>' : `<span class="st s-${it.status}">${ST[it.status] || ''}</span>`;
 function dimText(it) {
-  const p = [it.l, it.w, it.h], d = p.some(x => x != null) ? p.map(x => x ?? '?').join(' × ').replace(/ × \?$/, '') + ' <small>cm</small>' : '';
+  const p = [it.l, it.w, it.h], d = p.some(x => x != null) ? p.map(x => x ?? '?').join(' × ').replace(/ × \?$/, '') + (it.h != null && catOf(it.cat).mode === 'box' ? '(H)' : '') + ' <small>cm</small>' : '';
   return (it.inch ? it.inch + ' 吋' : '') + (it.inch && d ? '<br>' : '') + d || '未填尺寸';
 }
 function useText(it) {
@@ -519,7 +519,7 @@ function buildList() {
 const stOk = (i, s) => s === 'active' ? i.status !== 'out' : s === 'late' ? isLate(i) : i.status === s;
 const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
 function filtered() {
-  const q = filt.q.normalize('NFKC').toLowerCase().replace(/(\d)\s*[×*]\s*(?=\d)/g, '$1x').split(/\s+/).filter(Boolean);
+  const q = filt.q.normalize('NFKC').toLowerCase().replace(/(\d)\s*[×*x]\s*(?=\d)/g, '$1x').replace(/(\d)\s*\(?h\)?(?=\s|$)/g, '$1').split(/\s+/).filter(Boolean);
   const r = items.filter(i => stOk(i, filt.st) && (!filt.cat || i.cat === filt.cat) && q.every(w => hay(i).includes(w)));
   const ci = i => { const n = cats.findIndex(c => c.id === i.cat); return n < 0 ? 999 : n; };
   const code = (a, b) => ci(a) - ci(b) || (a.code || '').localeCompare(b.code || '', 'zh-Hant', { numeric: true });
