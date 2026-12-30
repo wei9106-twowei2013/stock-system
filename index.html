@@ -91,6 +91,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .info{padding:10px 12px 12px;width:100%}
 .info .top1{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;color:var(--muted)}
 .dim{font-weight:700;font-size:17px;line-height:1.35;margin:2px 0;font-variant-numeric:tabular-nums}
+.dim .fw{font-size:.85em;font-weight:500}
 .dim small{font-weight:500;font-size:12px;color:var(--muted)}
 .from b{color:var(--ink);font-weight:500}
 .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
@@ -129,6 +130,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .ifs{display:grid;gap:8px;grid-template-columns:minmax(110px,1.4fr) repeat(4,minmax(62px,.8fr)) minmax(110px,1.5fr) minmax(120px,2fr)}
 .ifs label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
 .ifs input,.ifs select{padding:6px 8px!important;color:var(--ink)}
+@media (min-width:861px){.irow .ifs.x8{grid-template-columns:minmax(96px,1.4fr) repeat(5,minmax(54px,.8fr)) minmax(100px,1.5fr) minmax(100px,1.8fr)}}
 .ifs.ifs2{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px} .view .ifs.ifs2{grid-template-columns:1fr 1fr}
 .ifs2 .err input{border-color:var(--late)}
 .warn{font-size:13px;color:#8a5a08;margin-top:7px}
@@ -251,14 +253,14 @@ const C_ITEMS = 'stock_items', C_PHOTOS = 'stock_photos', C_CONF = 'stock_config
 const NOTICES = 'construction_notices'; // 只讀取展覽名稱，不會修改通告
 
 /* mode：box 長寬高／flat 長寬厚／screen 吋數＋寬高厚 */
-const MODES = { box: '長 × 寬 × 高', flat: '長 × 寬 × 厚', screen: '吋數（可加寬高厚）' };
-const LABELS = { box: ['長','寬','高'], flat: ['長','寬','厚'], screen: ['寬','高','厚'] };
+const MODES = { box: '長 × 寬 × 高', flat: '長 × 寬 × 厚', frame: '長 × 寬 × 厚，加框寬', screen: '吋數（可加寬高厚）' };
+const LABELS = { box: ['長','寬','高'], flat: ['長','寬','厚'], frame: ['長','寬','厚'], screen: ['寬','高','厚'] };
 const DEFAULT_CATS = [
   { id:'cover',  name:'壓克力罩',   prefix:'罩', mode:'box',    keywords:'壓克力罩,展示罩,罩' },
   { id:'sheet',  name:'壓克力平板', prefix:'板', mode:'flat',   keywords:'壓克力平板,壓克力板,平板,板' },
   { id:'screen', name:'螢幕',       prefix:'螢', mode:'screen', keywords:'螢幕,電視,顯示器,monitor' },
   { id:'pc',     name:'電腦主機',   prefix:'機', mode:'box',    keywords:'電腦主機,電腦,主機,nuc' },
-  { id:'frame',  name:'像框',       prefix:'框', mode:'flat',   keywords:'像框,相框,畫框,框' }
+  { id:'frame',  name:'像框',       prefix:'框', mode:'frame',   keywords:'像框,相框,畫框,框' }
 ];
 
 /* ===== 小工具 ===== */
@@ -300,9 +302,10 @@ function detectCat(text, cats) {
 }
 function parseName(fileName, path, defUnit, defCat, cats) {
   let s = fileName.normalize('NFKC').replace(/\(\s*([lwhdt])\s*\)/ig, '$1').replace(/\.[a-z][a-z0-9]{1,4}$/i, '').replace(/\s*\(\d+\)$/, '').replace(/[-_ ]*(複製|拷貝|copy)(\s*\d+)?$/i, '').trim();
-  const out = { cat: null, l: null, w: null, h: null, inch: null, qty: 1, seq: null, origin: '', note: '', warn: [] };
+  const out = { cat: null, l: null, w: null, h: null, inch: null, fw: null, qty: 1, seq: null, origin: '', note: '', warn: [] };
+  let fw = null; s = s.replace(/框寬\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|公分|公釐|毫米)?(?![a-z\d])/i, (m, n, u) => { fw = { m, n, u }; return ' '; }).trim(); // 先取出，避免和「寬」混淆
   // 圖威格式：序號-品項-長x寬x高H-備註-備註-數量
-  const parts = s.split(/\s*[-–—－]\s*/).filter(Boolean);
+  const parts = s.split(/\s*[-–—－]\s*/).map(t => t.trim()).filter(Boolean);
   const struct = parts.length >= 3 && /^\d{1,4}$/.test(parts[0]) && !/^(19|20)\d\d$/.test(parts[0]) && /[^\d.\s]/.test(parts[1]);
   if (struct) {
     out.seq = +parts.shift();
@@ -310,7 +313,7 @@ function parseName(fileName, path, defUnit, defCat, cats) {
     s = parts.join('_');
   }
   const hit = (struct && detectCat(parts[0], cats)) || detectCat(s, cats) || detectCat((path || '').normalize('NFKC').replace(/[^/]*$/, ''), cats);
-  const cat = hit?.cat || cats.find(c => c.id === defCat) || null;
+  const cat = hit?.cat || (fw && cats.find(c => c.mode === 'frame')) || cats.find(c => c.id === defCat) || null;
   out.cat = cat?.id || null;
   const mode = cat?.mode || 'box';
   if (/^(img|dsc|dscf|dscn|pxl|image|photo|line_album|screenshot|截圖)[-_ ]?[\d_\- ]*[a-z]?$/i.test(s)) { out.warn.push('檔名沒有尺寸，請自行填寫'); return out; }
@@ -320,12 +323,13 @@ function parseName(fileName, path, defUnit, defCat, cats) {
       s = k.length >= 3 ? s.replace(new RegExp(e, 'i'), ' ') : s.replace(new RegExp('(^|[_\\s\\-\\d])' + e + '(?=$|[_\\s\\-\\d])', 'i'), '$1 ');
     }
   }
-  const held = []; if (mode === 'screen') s = s.replace(RES, m => { held.push(m); return ' '; });
+  const held = []; if (fw && mode !== 'frame') held.push(fw.m); if (mode === 'screen') s = s.replace(RES, m => { held.push(m); return ' '; });
 
   let q = struct ? null : s.match(/(?:共|數量|[x×*])?\s*(\d{1,2})\s*(個|件|片|台(?![北中南東灣])|臺(?![北中南東灣])|組|座|支|pcs?(?![a-z]))/i);
   if (q && +q[1] > 0) { out.qty = +q[1]; s = s.replace(q[0], ' '); }
 
   const toCm = (n, u) => r2(Number(n) * CM[(u || defUnit).toLowerCase()]);
+  if (fw && mode === 'frame') out.fw = toCm(fw.n, fw.u);
   // 1) 長60寬40高50、W60xD40xH50
   const lab = {}; let ls = s.replace(/(\d|cm|mm|公分|公釐)\s*(?=([lwhdt]|[長寬高深厚]度?)\s*[:=]?\s*\d)/ig, '$1_');
   const labRe = new RegExp('(^|[^a-wyz])([長寬高深厚]|[lwhdt])度?\\s*[:=]?\\s*' + N + '\\s*' + U, 'ig');
@@ -360,7 +364,7 @@ function parseName(fileName, path, defUnit, defCat, cats) {
     }
   }
   if (mode === 'screen') { const m = s.match(/(\d+(?:\.\d+)?)\s*(吋|寸|inch|in(?![a-z])|"|”|'')/i); if (m) { out.inch = +m[1]; s = s.replace(m[0], ' '); } }
-  if (mode === 'flat' && out.l == null) { const m = s.match(/(^|[^a-z0-9])A([0-5])(?![0-9a-z])/i); if (m) { [out.l, out.w] = A_SIZE[m[2]]; s = s.replace(m[0], m[1] + ' '); } }
+  if ((mode === 'flat' || mode === 'frame') && out.l == null) { const m = s.match(/(^|[^a-z0-9])A([0-5])(?![0-9a-z])/i); if (m) { [out.l, out.w] = A_SIZE[m[2]]; s = s.replace(m[0], m[1] + ' '); } }
   if (mode !== 'box' && out.h == null) { const m = s.match(/厚?度?\s*(\d+(?:\.\d+)?)\s*(mm|公釐|毫米)(?![a-z])/i) || s.match(/厚度?\s*(\d+(?:\.\d+)?)\s*(cm|公分)?/i); if (m) { out.h = toCm(m[1], m[2]); s = s.replace(m[0], ' '); } }
 
   const words = s.split(struct ? /_+/ : /[_\s,，、]+/).map(t => t.replace(/^[-–—·.()\s]+|[-–—·.()\s]+$/g, '')).filter(Boolean), rest = [];
@@ -376,12 +380,12 @@ function parseName(fileName, path, defUnit, defCat, cats) {
 /* ===== 配對 ===== */
 function matchItems(items, need, o) {
   const res = []; let noDim = 0;
-  const keys = ['l','w','h','inch'].filter(k => need[k] != null);
+  const keys = ['l','w','h','inch','fw'].filter(k => need[k] != null);
   if (!keys.length) return { res, noDim };
   for (const it of items) {
     let best = null;
     for (const sw of o.swap ? [0, 1] : [0]) {
-      const v = { l: sw ? it.w : it.l, w: sw ? it.l : it.w, h: it.h, inch: it.inch };
+      const v = { l: sw ? it.w : it.l, w: sw ? it.l : it.w, h: it.h, inch: it.inch, fw: it.fw };
       if (keys.some(k => v[k] == null)) continue;
       const d = {}; let sc = 0, under = false;
       for (const k of keys) { d[k] = r2(v[k] - need[k]); if (d[k] < 0) under = true; sc += (d[k] * (k === 'h' && o.flat(it) ? 10 : 1)) ** 2; }
@@ -446,7 +450,7 @@ const ST = { in: '在庫', perm: '常設展使用中', temp: '特展使用中', 
 const stTag = it => isLate(it) ? '<span class="st s-late">特展使用中，逾期未歸</span>' : `<span class="st s-${it.status}">${ST[it.status] || ''}</span>`;
 function dimText(it) {
   const p = [it.l, it.w, it.h], d = p.some(x => x != null) ? p.map(x => x ?? '?').join(' × ').replace(/ × \?$/, '') + (it.h != null && catOf(it.cat).mode === 'box' ? '(H)' : '') + ' <small>cm</small>' : '';
-  return (it.inch ? it.inch + ' 吋' : '') + (it.inch && d ? '<br>' : '') + d || '未填尺寸';
+  return (it.inch ? it.inch + ' 吋' : '') + (it.inch && d ? '<br>' : '') + d + (it.fw != null ? `${d ? '<br>' : ''}<span class="fw">框寬 ${it.fw} <small>cm</small></span>` : '') || '未填尺寸';
 }
 function useText(it) {
   if (it.status === 'perm') return `${it.use?.exhibition || ''}，${fd(it.use?.out)} 起`;
@@ -464,7 +468,7 @@ function enter(s, name) {
   banner(isDemo ? '試用中：這些是範例資料，重新整理後就會消失，不會存到雲端。' : '');
   const er = e => { console.error(e); banner(errMsg(e), true); };
   unsubs = [
-    store.sub(C_CONF, d => { const m = d.find(x => x.id === 'main'); cats = m?.categories?.length ? m.categories : DEFAULT_CATS; refresh(true); }, er),
+    store.sub(C_CONF, d => { const m = d.find(x => x.id === 'main'); cats = m?.categories?.length ? m.categories.map(c => c.id === 'frame' && c.mode === 'flat' ? { ...c, mode: 'frame' } : c) : DEFAULT_CATS; refresh(true); }, er),
     store.sub(C_ITEMS, d => { items = d; for (const id of sel) if (!items.some(i => i.id === id)) sel.delete(id); refresh(); }, er)
   ];
   store.exhibitions().then(n => { notices = n.filter(Boolean); lists(); }).catch(() => {});
@@ -520,7 +524,7 @@ function buildList() {
   $('#fSort').onchange = e => { filt.sort = e.target.value; try { localStorage.setItem('stock-sort', filt.sort); } catch {} drawList(); };
 }
 const stOk = (i, s) => s === 'all' ? true : s === 'away' ? i.status !== 'in' : s === 'late' ? isLate(i) : i.status === s;
-const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
+const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', i.fw && '框寬' + i.fw, [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
 /* 出庫的物件依用途和展覽分組 */
 const grouped = () => ['away','perm','temp','late','out'].includes(filt.st);
 const groupOf = i => i.status === 'out' ? '已移出：' + (i.removed?.reason || '未註明') : (i.status === 'temp' ? '特展：' : '常設展：') + (i.use?.exhibition || '未註明');
@@ -588,6 +592,7 @@ function buildMatch() {
   <div class="panel"><div class="cols"><div class="field"><label for="mCat">品項</label><select id="mCat">${catOpts(c)}</select></div>
   <div class="field" id="mInchF"><label for="mInch">吋數</label><input id="mInch" type="number" inputmode="decimal" min="0" step="any"></div>
   ${['L','W','H'].map(k => `<div class="field"><label for="m${k}" id="mlab${k}"></label><input id="m${k}" type="number" inputmode="decimal" min="0" step="any"></div>`).join('')}
+  <div class="field" id="mFwF"><label for="mFw">框寬</label><input id="mFw" type="number" inputmode="decimal" min="0" step="any"></div>
   <div class="field"><label for="mUnit">單位</label><select id="mUnit"><option value="cm">cm</option><option value="mm">mm</option></select></div></div>
   <div class="opts"><label class="check"><input type="checkbox" id="mFit"> 只找不小於需求的（裝得下、可裁切）</label><label class="check"><input type="checkbox" id="mSwap" checked> <span id="mSwapT">長寬可以對調</span></label><label class="check"><input type="checkbox" id="mBusy"> 也列出使用中的</label></div></div><div id="matchOut"></div>`;
   $('#v-match').oninput = e => { if (e.target.closest('.panel')) drawMatch(); };
@@ -596,17 +601,17 @@ function buildMatch() {
 function drawMatch() {
   if (!$('#mCat')) return;
   const c = catOf($('#mCat').value), L = LABELS[c.mode] || LABELS.box, k = $('#mUnit').value === 'mm' ? .1 : 1;
-  ['L','W','H'].forEach((x, i) => $('#mlab' + x).textContent = L[i]); $('#mInchF').classList.toggle('hidden', c.mode !== 'screen');
+  ['L','W','H'].forEach((x, i) => $('#mlab' + x).textContent = L[i]); $('#mInchF').classList.toggle('hidden', c.mode !== 'screen'); $('#mFwF').classList.toggle('hidden', c.mode !== 'frame');
   $('#mSwapT').textContent = L[0] + L[1] + '可以對調';
   const g = id => { const n = numOr($(id).value); return n == null ? null : r2(n * k); };
-  const need = { l: g('#mL'), w: g('#mW'), h: g('#mH'), inch: c.mode === 'screen' ? numOr($('#mInch').value) : null };
+  const need = { l: g('#mL'), w: g('#mW'), h: g('#mH'), inch: c.mode === 'screen' ? numOr($('#mInch').value) : null, fw: c.mode === 'frame' ? g('#mFw') : null };
   const out = $('#matchOut');
   if (Object.values(need).every(v => v == null)) { out.innerHTML = `<div class="empty">填入尺寸後，這裡會列出最接近的${esc(c.name)}。</div>`; return; }
   const pool = items.filter(i => i.cat === c.id && (i.status === 'in' || ($('#mBusy').checked && i.status !== 'out')));
-  const { res, noDim } = matchItems(pool, need, { fit: $('#mFit').checked, swap: $('#mSwap').checked, flat: () => c.mode === 'flat' });
+  const { res, noDim } = matchItems(pool, need, { fit: $('#mFit').checked, swap: $('#mSwap').checked, flat: () => c.mode === 'flat' || c.mode === 'frame' });
   const no = noDim ? `<p class="key">另有 ${noDim} 件缺少這些尺寸資料，沒有列入比較。</p>` : '';
   if (!res.length) { out.innerHTML = `<div class="empty">沒有符合的${esc(c.name)}。${$('#mFit').checked ? '可以取消「只找不小於需求的」再看看。' : $('#mBusy').checked ? '' : '可以勾選「也列出使用中的」，看看快歸還的物件。'}</div>${no}`; return; }
-  const lab = { l: L[0], w: L[1], h: L[2], inch: '吋數' };
+  const lab = { l: L[0], w: L[1], h: L[2], inch: '吋數', fw: '框寬' };
   out.innerHTML = `<div class="key"><span><i style="border:1.5px dashed var(--late)"></i>需要的尺寸</span><span><i style="background:var(--brand-soft);border:1.5px solid var(--brand)"></i>庫存物件</span><span>同比例比較</span></div><div class="mlist">${res.slice(0, 60).map((m, n) => {
     const i = m.it, exact = m.sc < 1e-9;
     return `<article class="mrow ${n ? '' : 'first'}"><div class="rank num">${n + 1}</div><button class="pic" data-a="open" data-id="${i.id}" aria-label="查看 ${esc(i.code)}">${thumb(i)}</button>
@@ -681,7 +686,7 @@ async function shrink(file) {
 const warnText = r => [r.dup && '已經有相同檔名的照片，預設不加入', ...(r.warn || []), r.imgErr].filter(Boolean).join('。');
 function rowFields(r) {
   const m = catOf(r.cat).mode, L = LABELS[m], v = (k, l) => `<label>${l}<input data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${r[k] ?? ''}"></label>`;
-  return `<div class="ifs"><label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v('inch', '吋數') : ''}${v('l', L[0] + ' cm')}${v('w', L[1] + ' cm')}${v('h', L[2] + ' cm')}${v('qty', '數量')}
+  return `<div class="ifs ${m === 'screen' || m === 'frame' ? 'x8' : ''}"><label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v('inch', '吋數') : ''}${v('l', L[0] + ' cm')}${v('w', L[1] + ' cm')}${v('h', L[2] + ' cm')}${m === 'frame' ? v('fw', '框寬 cm') : ''}${v('qty', '數量')}
     <label class="w2">來自哪個展<input data-k="origin" list="dlExh" value="${esc(r.origin)}"></label><label class="w4">備註<input data-k="note" value="${esc(r.note)}"></label></div>
     <div class="ifs ifs2"><label>目前狀態<select data-k="st"><option value="">同整批（${IST[$('#iSt').value]}）</option>${Object.entries(IST).map(([k, t]) => `<option value="${k}" ${r.st === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${r.st && r.st !== 'in' ? `<label>用在哪個展<input data-k="ex" list="dlExh" value="${esc(r.ex)}"></label><label>出庫日<input data-k="out" type="date" value="${esc(r.out)}"></label>${r.st === 'temp' ? `<label>預計歸還日<input data-k="due" type="date" value="${esc(r.due)}"></label>` : ''}` : ''}</div><div class="warn">${esc(warnText(r))}</div>`;
 }
@@ -722,7 +727,7 @@ async function saveImport() {
       b.innerHTML = `<span>儲存中 ${x + 1} / ${on.length}，請不要關閉頁面</span>`;
       const ops = [], pid = r.photo ? r.id : null; if (pid) ops.push([C_PHOTOS, pid, { data: r.photo }]);
       const n = Math.min(99, Math.round(r.qty) || 1), base = next(r), u = rowUse(r), used = u.st !== 'in', use = used ? { exhibition: u.ex, out: u.out, due: u.due, by: '', note: '' } : null;
-      for (let k = 0; k < n; k++) ops.push([C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: u.st, use, removed: null, history: [{ t: 'in', date: today(), by: me }, ...(used ? [{ t: u.st, date: u.out, due: u.due, exhibition: u.ex, person: '', by: me, note: '' }] : [])], createdAt: t + x }]);
+      for (let k = 0; k < n; k++) ops.push([C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, fw: catOf(r.cat).mode === 'frame' ? r.fw ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: u.st, use, removed: null, history: [{ t: 'in', date: today(), by: me }, ...(used ? [{ t: u.st, date: u.out, due: u.due, exhibition: u.ex, person: '', by: me, note: '' }] : [])], createdAt: t + x }]);
       await store.write(ops); made += n; rows = rows.filter(y => y !== r);
     }
     toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...filt, ...F0 }; if ($('#fQ')) $('#fQ').value = ''; go('list');
@@ -826,14 +831,14 @@ function removeDialog(ids) {
 function editDialog(id) {
   const i = byIds(id)[0]; if (!i) return; let np = null;
   const m = modal(`<form><h3>編輯 ${esc(i.code)}</h3><div class="cols"><div class="field"><label for="eCat">品項</label><select id="eCat" name="cat">${catOpts(i.cat)}</select></div><div class="field"><label for="eCode">編號</label><input id="eCode" name="code" required value="${esc(i.code)}"></div></div>
-  <div class="field" id="eInF"><label for="eIn">吋數</label><input id="eIn" name="inch" type="number" min="0" step="any" value="${i.inch ?? ''}"></div><div class="c3">${['l','w','h'].map(k => `<div class="field"><label for="e_${k}"></label><input id="e_${k}" name="${k}" type="number" inputmode="decimal" min="0" step="any" value="${i[k] ?? ''}"></div>`).join('')}</div>
+  <div class="field" id="eInF"><label for="eIn">吋數</label><input id="eIn" name="inch" type="number" min="0" step="any" value="${i.inch ?? ''}"></div><div class="c3">${['l','w','h'].map(k => `<div class="field"><label for="e_${k}"></label><input id="e_${k}" name="${k}" type="number" inputmode="decimal" min="0" step="any" value="${i[k] ?? ''}"></div>`).join('')}</div><div class="field" id="eFwF"><label for="eFw">框寬（cm）</label><input id="eFw" name="fw" type="number" inputmode="decimal" min="0" step="any" value="${i.fw ?? ''}"></div>
   <div class="cols"><div class="field"><label for="eO">原來來自哪個展</label><input id="eO" name="origin" list="dlExh" value="${esc(i.origin)}"></div><div class="field"><label for="eL">存放位置</label><input id="eL" name="location" list="dlLoc" value="${esc(i.location)}"></div></div><div class="field"><label for="eN">備註</label><textarea id="eN" name="note">${esc(i.note)}</textarea></div>
   <div class="field"><label for="eP">更換照片</label><input id="eP" type="file" accept="image/*"></div>${foot('儲存資料')}</form>`);
-  const sy = () => { const md = catOf($('#eCat', m).value).mode; ['l','w','h'].forEach((k, x) => $(`[for=e_${k}]`, m).textContent = LABELS[md][x] + '（cm）'); $('#eInF', m).classList.toggle('hidden', md !== 'screen'); }; $('#eCat', m).onchange = sy; sy();
+  const sy = () => { const md = catOf($('#eCat', m).value).mode; ['l','w','h'].forEach((k, x) => $(`[for=e_${k}]`, m).textContent = LABELS[md][x] + '（cm）'); $('#eInF', m).classList.toggle('hidden', md !== 'screen'); $('#eFwF', m).classList.toggle('hidden', md !== 'frame'); }; $('#eCat', m).onchange = sy; sy();
   form(m, async f => {
     const code = f.get('code').trim(); if (items.some(x => x.id !== i.id && x.code === code)) throw userErr(`編號 ${code} 已經有其他物件使用。`);
     const file = $('#eP', m).files[0]; if (file) try { np = await shrink(file); } catch { throw userErr('這張照片讀取失敗，請改用 JPG 或 PNG。'); }
-    const d = { cat: f.get('cat'), code, inch: catOf(f.get('cat')).mode === 'screen' ? numOr(f.get('inch')) : null, l: numOr(f.get('l')), w: numOr(f.get('w')), h: numOr(f.get('h')), origin: f.get('origin').trim(), location: f.get('location').trim(), note: f.get('note').trim() }, ops = [];
+    const d = { cat: f.get('cat'), code, inch: catOf(f.get('cat')).mode === 'screen' ? numOr(f.get('inch')) : null, fw: catOf(f.get('cat')).mode === 'frame' ? numOr(f.get('fw')) : null, l: numOr(f.get('l')), w: numOr(f.get('w')), h: numOr(f.get('h')), origin: f.get('origin').trim(), location: f.get('location').trim(), note: f.get('note').trim() }, ops = [];
     if (np) { d.photoId = uid(); d.thumb = np.thumb; ops.push([C_PHOTOS, d.photoId, { data: np.photo }], ...dropPhoto(i)); }
     await store.write([[C_ITEMS, i.id, d], ...ops]); reopen([i.id]); toast('已儲存');
   });
@@ -851,9 +856,9 @@ function deleteDialog(ids) {
 }
 async function restore(ids) { const ii = byIds(ids).map(i => i.id); try { await store.change(ii, i => { if (i.status !== 'out') throw userErr(`${i.code} 已經在庫存裡了。`); return { status: 'in', use: null, removed: null, history: [...(i.history || []), { t: 'restore', date: today(), by: me }] }; }); ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(`${ii.length} 件已放回庫存`); } catch (e) { toast(errMsg(e), true); } }
 function csv() {
-  const H = ['編號','品項','吋數','長(寬)cm','寬(高)cm','高(厚)cm','狀態','用在哪個展','出庫日','預計歸還日','原來來自','存放位置','備註','移出原因','移出日','照片檔名'];
+  const H = ['編號','品項','吋數','長(寬)cm','寬(高)cm','高(厚)cm','框寬cm','狀態','用在哪個展','出庫日','預計歸還日','原來來自','存放位置','備註','移出原因','移出日','照片檔名'];
   const q = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replaceAll('"', '""') + '"'; };
-  const t = [H, ...filtered().map(i => [i.code, catOf(i.cat).name, i.inch, i.l, i.w, i.h, isLate(i) ? '逾期未歸' : ST[i.status], i.use?.exhibition, i.use?.out, i.use?.due, i.origin, i.location, i.note, i.removed?.reason, i.removed?.date, i.fileName])].map(r => r.map(q).join(',')).join('\r\n');
+  const t = [H, ...filtered().map(i => [i.code, catOf(i.cat).name, i.inch, i.l, i.w, i.h, i.fw, isLate(i) ? '逾期未歸' : ST[i.status], i.use?.exhibition, i.use?.out, i.use?.due, i.origin, i.location, i.note, i.removed?.reason, i.removed?.date, i.fileName])].map(r => r.map(q).join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv' })); a.download = `圖威庫存_${today()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
@@ -882,15 +887,15 @@ addEventListener('beforeunload', e => { if (rows.length || impBusy) e.preventDef
 /* ===== 試用範例 ===== */
 function startDemo() {
   isDemo = true; const s = memStore(), day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), ops = [], cnt = {};
-  const art = (m, l, w, h) => { const c = { box: '#d3e4e6', flat: '#dfe6ea', screen: '#33403f' }[m], k = 150 / Math.max(l, (m === 'box' ? h : w)), a = l * k, b = (m === 'box' ? h : w) * k, x = 160 - a / 2, y = 205 - b, o = m === 'box' ? 26 : 5;
+  const art = (m, l, w, h) => { const c = { box: '#d3e4e6', flat: '#dfe6ea', frame: '#b59b78', screen: '#33403f' }[m], k = 150 / Math.max(l, (m === 'box' ? h : w)), a = l * k, b = (m === 'box' ? h : w) * k, x = 160 - a / 2, y = 205 - b, o = m === 'box' ? 26 : 5;
     return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240"><rect width="320" height="240" fill="#cfc9bf"/><rect y="190" width="320" height="50" fill="#a9a094"/><path d="M${x} ${y}l${o} -${o * .7}h${a}l-${o} ${o * .7}zM${x + a} ${y}l${o} -${o * .7}v${b}l-${o} ${o * .7}z" fill="${c}" stroke="#7f9396" opacity=".8"/><rect x="${x}" y="${y}" width="${a}" height="${b}" fill="${c}" stroke="#7f9396" stroke-width="2" opacity=".9"/></svg>`); };
   const add = (fn, st = 'in', use = null, loc = 'A 架') => { const p = parseName(fn, '', 'cm', '', DEFAULT_CATS), c = DEFAULT_CATS.find(x => x.id === p.cat); cnt[c.id] = (cnt[c.id] || 0) + 1;
     const h = [{ t: 'in', date: day(-120), by: '範例' }]; if (use) h.push({ t: st, date: use.out, due: use.due, exhibition: use.exhibition, person: use.by, by: '範例', note: '' });
-    ops.push([C_ITEMS, uid(), { code: c.prefix + '-' + String(cnt[c.id]).padStart(3, '0'), cat: c.id, l: p.l, w: p.w, h: p.h, inch: p.inch, note: p.note, origin: p.origin, location: loc, thumb: art(c.mode, p.l || 40, p.w || 30, p.h || 40), photoId: null, fileName: fn, status: st, use, removed: null, history: h, createdAt: Date.now() - ops.length * 1000 }]); };
+    ops.push([C_ITEMS, uid(), { code: c.prefix + '-' + String(cnt[c.id]).padStart(3, '0'), cat: c.id, l: p.l, w: p.w, h: p.h, inch: p.inch, fw: p.fw, note: p.note, origin: p.origin, location: loc, thumb: art(c.mode, p.l || 40, p.w || 30, p.h || 40), photoId: null, fileName: fn, status: st, use, removed: null, history: h, createdAt: Date.now() - ops.length * 1000 }]); };
   add('01-壓克力罩-60x40x50H-邊角刮傷-1個.jpg'); add('壓克力罩_62x42x55_嘉博葉王展.jpg'); add('壓克力罩_40x60x45.jpg', 'in', null, 'B 架'); add('壓克力罩_80x50x60_含底座.jpg'); add('壓克力罩_30x30x40.jpg', 'temp', { exhibition: '非關公民', out: day(-40), due: day(-3), by: '昆毅', note: '' }); add('壓克力罩_60x45x50.jpg', 'perm', { exhibition: '館史常設展', out: day(-200), due: '', by: '珊君', note: '' });
   add('壓克力平板_120x80_5mm.jpg'); add('壓克力平板_90x60_3mm_透明.jpg'); add('壓克力平板_60x60_10mm_霧面.jpg');
   add('螢幕_55吋_123x71x6_含壁掛架.jpg'); add('螢幕_43吋_97x56x6.jpg', 'temp', { exhibition: '嘉博-葉王展', out: day(-10), due: day(50), by: '俊偉', note: '' }); add('螢幕_24吋_54x32x5_觸控.jpg');
-  add('電腦主機_18x18x5_i5_16G.jpg'); add('電腦主機_40x18x38_含顯卡.jpg'); add('像框_A3_黑色鋁框.jpg'); add('像框_60x45x2_木框.jpg');
+  add('電腦主機_18x18x5_i5_16G.jpg'); add('電腦主機_40x18x38_含顯卡.jpg'); add('像框_A3_黑色鋁框.jpg'); add('02-像框-60x45x2-框寬3-木框-1個.jpg');
   s.write(ops).then(() => enter(s, '試用'));
 }
 </script>
