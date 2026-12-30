@@ -94,6 +94,10 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .dim .fw{font-size:.85em;font-weight:500}
 .dim small{font-weight:500;font-size:12px;color:var(--muted)}
 .from b{color:var(--ink);font-weight:500}
+.info .top1 .num,.mrow .top1.num{font-weight:700;font-size:15px;color:var(--ink)}
+.plan{color:var(--ink)} .plan .clash{color:#8a5a08;margin-left:8px} .keepc{margin-top:10px}
+.clabels{list-style:none;margin:0;padding:0} .clabels li{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)} .clabels img{width:64px;height:48px;object-fit:cover;border-radius:6px} .clabels b{font-size:17px}
+#eCode[readonly]{background:var(--bg);color:var(--muted)} #eUn{margin:0}
 .sub{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .pick{position:absolute;top:8px;left:8px;background:rgba(255,255,255,.94);border-radius:8px;padding:8px;display:flex;cursor:pointer}
 .st{display:inline-block;font-size:12px;padding:1px 9px;border-radius:10px;font-weight:500;color:#fff;margin:5px 0 3px}
@@ -131,7 +135,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .ifs label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
 .ifs input,.ifs select{padding:6px 8px!important;color:var(--ink)}
 @media (min-width:861px){.irow .ifs.x8{grid-template-columns:minmax(96px,1.4fr) repeat(5,minmax(54px,.8fr)) minmax(100px,1.5fr) minmax(100px,1.8fr)}}
-.ifs.ifs2{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px} .view .ifs.ifs2{grid-template-columns:1fr 1fr}
+.ifs.ifs2{grid-template-columns:repeat(5,minmax(0,1fr));margin-top:8px} .view .ifs.ifs2{grid-template-columns:1fr 1fr}
 .ifs2 .err input{border-color:var(--late)}
 .warn{font-size:13px;color:#8a5a08;margin-top:7px}
 .savebar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 24px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6}
@@ -199,6 +203,23 @@ button.pic{border:0;padding:0;position:relative}
   .panel{padding:14px 14px 2px} .box{padding:18px 16px}
   .savebar{padding:10px 14px}
 }
+/* 標籤 */
+#print{display:none}
+.lb{box-sizing:border-box;overflow:hidden;background:#fff;color:#000;display:flex;flex-direction:column;justify-content:center;line-height:1.2;text-align:left}
+.lb.cutline{border:.2mm dashed #888}
+.lb b{display:block;font-weight:700;line-height:1.08;white-space:nowrap;font-variant-numeric:tabular-nums}
+.lb span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex-shrink:0}
+.lb .ld{font-weight:700;font-variant-numeric:tabular-nums}
+.lbprev{background:#dfe6e4;border-radius:10px;padding:16px;display:flex;justify-content:center;overflow:auto;margin:4px 0 10px}
+.lbprev .lb{flex-shrink:0;box-shadow:0 0 0 1px #b9c8c4}
+.lbopts{display:flex;gap:8px 18px;flex-wrap:wrap;margin:0 0 14px}
+@media print{
+  body.printing{background:#fff}
+  body.printing>*:not(#print){display:none!important}
+  body.printing #print{display:block}
+  #print .pg{position:relative;overflow:hidden;break-after:page} #print .pg:last-child{break-after:auto}
+  #print .lb{position:absolute}
+}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -236,6 +257,7 @@ button.pic{border:0;padding:0;position:relative}
 </section>
 
 <div id="modals"></div>
+<div id="print"></div>
 <datalist id="dlExh"></datalist><datalist id="dlLoc"></datalist>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -422,6 +444,10 @@ function fireStore() {
       const ps = ds.map((d, i) => { if (!d.exists()) throw userErr('有物件已被其他人刪除，請重新選擇。'); return fn({ ...d.data(), id: ids[i] }); });
       ps.forEach((p, i) => tx.update(F.doc(db, C_ITEMS, ids[i]), p));
     }); },
+    codes: async fn => { need(); return F.runTransaction(db, async tx => { // 發號與建立資料在同一筆交易，兩人同時建立也不會撞號
+      const ref = F.doc(db, C_CONF, 'codes'), d = await tx.get(ref), used = structuredClone(d.data()?.used || {}), { ops = [], result } = fn(used);
+      for (const [c, id, data] of ops) data === null ? tx.delete(F.doc(db, c, id)) : tx.set(F.doc(db, c, id), data, { merge: true });
+      tx.set(ref, { used }); return result; }); },
     exhibitions: async () => (await F.getDocs(F.collection(db, NOTICES))).docs.map(d => { const x = d.data(); return x.headerCfg?.title; })
   };
 }
@@ -433,12 +459,13 @@ function memStore() {
     get: async (c, id) => D[c].get(id) || null,
     write: async ops => { for (const [c, id, d] of ops) d === null ? D[c].delete(id) : D[c].set(id, { ...D[c].get(id), ...structuredClone(d) }); new Set(ops.map(o => o[0])).forEach(fire); },
     change: async (ids, fn) => { const ps = ids.map(id => fn({ ...D[C_ITEMS].get(id), id })); ids.forEach((id, i) => D[C_ITEMS].set(id, { ...D[C_ITEMS].get(id), ...ps[i] })); fire(C_ITEMS); },
+    async codes(fn) { const used = structuredClone(D[C_CONF].get('codes')?.used || {}), { ops = [], result } = fn(used); await this.write([...ops, [C_CONF, 'codes', { used }]]); return result; },
     exhibitions: async () => ['嘉博-葉王展', '非關公民']
   };
 }
 
 /* ===== 狀態 ===== */
-let items = [], cats = DEFAULT_CATS, notices = [], unsubs = [], isDemo = false, me = '', view = 'list';
+let items = [], issued = {}, cats = DEFAULT_CATS, notices = [], unsubs = [], isDemo = false, me = '', view = 'list';
 const sel = new Set();
 const SORTS = { code: '編號（小到大）', size: '第一個尺寸（小到大）', status: '在庫 → 離庫', old: '加入日期（舊到新）', new: '加入日期（新到舊）', due: '歸還日（近到遠）' };
 const F0 = { st: 'all', cat: '', q: '' }; let filt = { ...F0, sort: 'code' }, limit = 60, picking = false, lastPick = null;
@@ -468,7 +495,7 @@ function enter(s, name) {
   banner(isDemo ? '試用中：這些是範例資料，重新整理後就會消失，不會存到雲端。' : '');
   const er = e => { console.error(e); banner(errMsg(e), true); };
   unsubs = [
-    store.sub(C_CONF, d => { const m = d.find(x => x.id === 'main'); cats = m?.categories?.length ? m.categories.map(c => c.id === 'frame' && c.mode === 'flat' ? { ...c, mode: 'frame' } : c) : DEFAULT_CATS; refresh(true); }, er),
+    store.sub(C_CONF, d => { const m = d.find(x => x.id === 'main'); issued = d.find(x => x.id === 'codes')?.used || {}; cats = m?.categories?.length ? m.categories.map(c => c.id === 'frame' && c.mode === 'flat' ? { ...c, mode: 'frame' } : c) : DEFAULT_CATS; refresh(true); }, er),
     store.sub(C_ITEMS, d => { items = d; for (const id of sel) if (!items.some(i => i.id === id)) sel.delete(id); refresh(); }, er)
   ];
   store.exhibitions().then(n => { notices = n.filter(Boolean); lists(); }).catch(() => {});
@@ -524,7 +551,7 @@ function buildList() {
   $('#fSort').onchange = e => { filt.sort = e.target.value; try { localStorage.setItem('stock-sort', filt.sort); } catch {} drawList(); };
 }
 const stOk = (i, s) => s === 'all' ? true : s === 'away' ? i.status !== 'in' : s === 'late' ? isLate(i) : i.status === s;
-const hay = i => [i.code, catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', i.fw && '框寬' + i.fw, [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
+const hay = i => [i.code, String(i.code || '').replaceAll('-', ''), catOf(i.cat).name, i.note, i.origin, i.location, i.fileName, i.use?.exhibition, i.use?.by, i.inch && i.inch + '吋', i.fw && '框寬' + i.fw, [i.l, i.w, i.h].filter(x => x != null).join('x')].join(' ').toLowerCase();
 /* 出庫的物件依用途和展覽分組 */
 const grouped = () => ['away','perm','temp','late','out'].includes(filt.st);
 const groupOf = i => i.status === 'out' ? '已移出：' + (i.removed?.reason || '未註明') : (i.status === 'temp' ? '特展：' : '常設展：') + (i.use?.exhibition || '未註明');
@@ -582,7 +609,7 @@ function drawSel() {
   const s = items.filter(i => sel.has(i.id)); b.classList.toggle('hidden', !s.length); if (!s.length) return;
   const free = s.filter(i => i.status === 'in'), used = s.filter(i => i.status === 'perm' || i.status === 'temp'), gone = s.filter(i => i.status === 'out'), live = [...free, ...used];
   const shown = view === 'list' ? new Set(filtered().map(i => i.id)) : null, hid = shown ? s.filter(i => !shown.has(i.id)).length : 0, B = (a, t, l, k = '') => l.length ? `<button class="btn ${k}" data-a="${a}" data-ids="${l.map(i => i.id)}">${t}${l.length < s.length ? ` ${l.length} 件` : ''}</button>` : '';
-  b.innerHTML = `<span>已選 ${s.length} 件${hid ? `（${hid} 件不在目前畫面）` : ''}</span>` + B('use', '選用', free, 'primary') + B('back', '歸還', used) + B('restore', '放回庫存', gone) + B('remove', '移出庫存', live) + B('delete', '永久刪除', s, 'danger') + '<button class="btn ghost" data-a="clearsel">取消選取</button>';
+  b.innerHTML = `<span>已選 ${s.length} 件${hid ? `（${hid} 件不在目前畫面）` : ''}</span>` + B('use', '選用', free, 'primary') + B('back', '歸還', used) + B('restore', '放回庫存', gone) + B('remove', '移出庫存', live) + B('label', '列印標籤', s) + B('delete', '永久刪除', s, 'danger') + '<button class="btn ghost" data-a="clearsel">取消選取</button>';
 }
 
 /* ===== 尺寸配對 ===== */
@@ -654,7 +681,7 @@ const rowUse = r => { const u = r.st ? { st: r.st, ex: (r.ex || '').trim(), out:
 const useErr = r => { const u = rowUse(r); return u.st === 'in' ? '' : !u.ex ? '用在哪個展' : !u.out ? '出庫日' : u.due && u.due < u.out ? '正確的歸還日（不能早於出庫日）' : ''; };
 function rowInput(e, redraw) {
   const r = rows.find(x => x.id === e.target.closest('[data-row]')?.dataset.row), k = e.target.dataset.k; if (!r || !k) return; r.touched = true;
-  if (k === 'skip') r.skip = !e.target.checked; else if (k === 'cat') { r.cat = e.target.value; redraw(); } else if (k === 'st') { r.st = e.target.value; if (r.st && r.st !== 'in') { const b = batchUse(); r.ex ||= b.ex; r.out ||= b.out || today(); r.due ||= b.due; } redraw(); } else if (['note','origin','ex','out','due'].includes(k)) r[k] = e.target.value; else r[k] = numOr(e.target.value); drawSaveBar();
+  if (k === 'skip') r.skip = !e.target.checked; else if (k === 'cat') { r.cat = e.target.value; redraw(); } else if (k === 'st') { r.st = e.target.value; if (r.st && r.st !== 'in') { const b = batchUse(); r.ex ||= b.ex; r.out ||= b.out || today(); r.due ||= b.due; } redraw(); } else if (['note','origin','ex','out','due'].includes(k)) r[k] = e.target.value; else { r[k] = numOr(e.target.value); if (k === 'seq' && r.seq) r.seq = Math.floor(r.seq) || null; } drawSaveBar();
 }
 async function walk(en, p = '') {
   if (en.isFile) return new Promise(ok => en.file(f => { f._path = p + f.name; ok([f]); }, () => ok([])));
@@ -666,6 +693,7 @@ async function addFiles(fs) {
   const img = fs.filter(f => (/^image\//.test(f.type) || /\.(jpe?g|png|webp|heic|heif|gif|bmp)$/i.test(f.name)) && !f.name.startsWith('.'));
   if (!img.length) return toast('沒有找到照片檔', true);
   const have = new Set([...items, ...rows].map(i => i.fileName).filter(Boolean)), add = [];
+  img.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant', { numeric: true })); // 依檔名順序編號
   for (const f of img) { const r = { id: uid(), fileName: f.name, path: f._path || f.webkitRelativePath || '', loading: true }; parseRow(r); if (have.has(f.name)) { r.dup = true; r.skip = true; } have.add(f.name); rows.push(r); add.push([r, f]); }
   drawRows();
   for (const [r, f] of add) {
@@ -688,9 +716,9 @@ function rowFields(r) {
   const m = catOf(r.cat).mode, L = LABELS[m], v = (k, l) => `<label>${l}<input data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${r[k] ?? ''}"></label>`;
   return `<div class="ifs ${m === 'screen' || m === 'frame' ? 'x8' : ''}"><label class="w2">品項<select data-k="cat">${catOpts(r.cat, '請選擇')}</select></label>${m === 'screen' ? v('inch', '吋數') : ''}${v('l', L[0] + ' cm')}${v('w', L[1] + ' cm')}${v('h', L[2] + ' cm')}${m === 'frame' ? v('fw', '框寬 cm') : ''}${v('qty', '數量')}
     <label class="w2">來自哪個展<input data-k="origin" list="dlExh" value="${esc(r.origin)}"></label><label class="w4">備註<input data-k="note" value="${esc(r.note)}"></label></div>
-    <div class="ifs ifs2"><label>目前狀態<select data-k="st"><option value="">同整批（${IST[$('#iSt').value]}）</option>${Object.entries(IST).map(([k, t]) => `<option value="${k}" ${r.st === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${r.st && r.st !== 'in' ? `<label>用在哪個展<input data-k="ex" list="dlExh" value="${esc(r.ex)}"></label><label>出庫日<input data-k="out" type="date" value="${esc(r.out)}"></label>${r.st === 'temp' ? `<label>預計歸還日<input data-k="due" type="date" value="${esc(r.due)}"></label>` : ''}` : ''}</div><div class="warn">${esc(warnText(r))}</div>`;
+    <div class="ifs ifs2"><label>指定編號（${esc(r.cat ? prefixOf(r.cat) : '')}-）<input data-k="seq" type="number" inputmode="numeric" min="1" step="1" placeholder="自動" value="${r.seq ?? ''}"></label><label>目前狀態<select data-k="st"><option value="">同整批（${IST[$('#iSt').value]}）</option>${Object.entries(IST).map(([k, t]) => `<option value="${k}" ${r.st === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>${r.st && r.st !== 'in' ? `<label>用在哪個展<input data-k="ex" list="dlExh" value="${esc(r.ex)}"></label><label>出庫日<input data-k="out" type="date" value="${esc(r.out)}"></label>${r.st === 'temp' ? `<label>預計歸還日<input data-k="due" type="date" value="${esc(r.due)}"></label>` : ''}` : ''}</div><div class="warn">${esc(warnText(r))}</div>`;
 }
-const rowName = r => `${esc(r.fileName || '手動新增')}${r.seq && r.cat ? `<br><b>編號 ${esc(codeBase(r.cat, r.seq))}</b>${codeUsed(codeBase(r.cat, r.seq)) ? ' 已被使用，會改編新號' : ''}` : ''}`;
+const rowName = r => `${esc(r.fileName || '手動新增')}<div class="plan"></div>`;
 function drawRows() {
   $('#irows').innerHTML = rows.map(r => `<div class="irow ${r.dup ? 'dup' : ''}" data-row="${r.id}"><button class="pic" data-a="zoom" data-id="${r.id}" aria-label="看大圖並修改資料" ${r.thumb ? '' : 'disabled'}>${r.thumb ? `<img src="${r.thumb}" alt="">` : r.loading ? '讀取中' : '沒有照片'}</button><div><div class="fn">${rowName(r)}</div>${rowFields(r)}</div>
     <div class="rm"><label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入</label><button class="btn ghost sm" data-a="rmrow" data-id="${r.id}">拿掉</button></div></div>`).join('');
@@ -703,42 +731,56 @@ function zoomRow(id) {
     const ps = rows.filter(r => r.photo), n = ps.findIndex(r => r.id === id), r = ps[n]; if (!r) return m.remove();
     box.innerHTML = `<div class="mhead"><h3>照片 ${n + 1} / ${ps.length}</h3><button class="btn sm" data-a="closezoom">完成</button></div><div class="view" data-row="${r.id}"><div class="bigpic" data-a="big" title="點一下放大或縮小"><img src="${r.photo}" alt="${esc(r.fileName)}"></div>
     <div><div class="fn">${rowName(r)}</div>${rowFields(r)}<label class="check"><input type="checkbox" data-k="skip" ${r.skip ? '' : 'checked'}> 加入庫存</label><div class="acts2"><button class="btn" data-go="-1" ${n ? '' : 'disabled'}>上一張</button><button class="btn primary" data-go="1" ${n < ps.length - 1 ? '' : 'disabled'}>下一張</button></div></div></div>`;
-    $$('[data-go]', box).forEach(b => b.onclick = () => { id = ps[n + +b.dataset.go].id; draw(); });
+    drawPlans(); $$('[data-go]', box).forEach(b => b.onclick = () => { id = ps[n + +b.dataset.go].id; draw(); });
   };
   box.oninput = e => rowInput(e, draw); draw();
 }
 function drawSaveBar() {
+  drawPlans();
   const b = $('#impbar'); if (!b || impBusy) return; const on = rows.filter(r => !r.skip); b.classList.toggle('hidden', !rows.length); if (!rows.length) return;
   const n = on.reduce((s, r) => s + (Math.round(r.qty) || 1), 0), bad = on.filter(r => !r.cat).length, ue = on.map(useErr).filter(Boolean), ld = on.some(r => r.loading);
   b.innerHTML = `<span>${bad ? bad + ' 筆還沒選品項' : ue.length ? `${ue.length} 筆需要填${ue[0]}` : ld ? '照片處理中' : `共 ${n} 件`}</span><button class="btn primary" data-a="saveimp" ${!on.length || bad || ue.length || ld ? 'disabled' : ''}>建立 ${n} 件庫存</button><button class="btn" data-a="clearrows">全部清除</button>`;
 }
-const codeBase = (cat, n) => (catOf(cat).prefix || '物') + '-' + String(n).padStart(3, '0');
-const codeUsed = b => items.some(i => i.code === b || String(i.code || '').startsWith(b + '-'));
-function codeMaker(pending) { // 檔名有序號就沿用；序號已被使用才往後編新號
-  const max = {}, used = new Set(), bump = (p, n) => max[p] = Math.max(max[p] || 0, n);
-  for (const i of items) { const m = String(i.code || '').match(/^(.+?)-(\d+)(-\d+)?$/); if (m) { bump(m[1], +m[2]); used.add(m[1] + '-' + m[2]); } }
-  for (const r of pending) if (r.seq) bump(catOf(r.cat).prefix || '物', r.seq);
-  return r => { const p = catOf(r.cat).prefix || '物'; let b = r.seq ? codeBase(r.cat, r.seq) : ''; if (!b || used.has(b)) b = codeBase(r.cat, bump(p, (max[p] || 0) + 1)); used.add(b); return b; };
+/* 編號一旦發出就固定：不隨排序、品項或字首設定改變，刪除後預設也不再發給別的物件 */
+const prefixOf = cat => catOf(cat).prefix || '物', codeStr = (p, n) => p + '-' + String(n).padStart(3, '0');
+const parseCode = c => { const m = String(c || '').match(/^(.+?)-(\d+)(?:-\d+)?$/); return m && { p: m[1], n: +m[2] }; };
+function usedNumbers(reg = issued) { const u = {}; for (const p in reg) u[p] = new Set(reg[p]); for (const i of items) { const c = parseCode(i.code); if (c) (u[c.p] ||= new Set()).add(c.n); } return u; }
+function regAdd(reg, codes) { for (const x of codes) { const c = parseCode(x); if (c && !(reg[c.p] ||= []).includes(c.n)) reg[c.p].push(c.n); } }
+const nextNum = set => { let m = 0; for (const n of set) if (n > m) m = n; return m + 1; };
+function planCodes() { // 先保留檔名或手動指定的序號，其餘依清單順序接在最大號之後
+  const u = usedNumbers(), plan = new Map(), on = rows.filter(r => !r.skip && r.cat);
+  for (const r of on) if (r.seq) { const p = prefixOf(r.cat), set = u[p] ||= new Set(); if (!set.has(r.seq)) { set.add(r.seq); plan.set(r.id, { p, n: r.seq }); } }
+  for (const r of on) if (!plan.has(r.id)) { const p = prefixOf(r.cat), set = u[p] ||= new Set(), n = nextNum(set); set.add(n); plan.set(r.id, { p, n, clash: r.seq || null }); }
+  return plan;
+}
+function drawPlans() {
+  const plan = planCodes();
+  for (const r of rows) for (const el of $$(`[data-row="${r.id}"] .plan`)) { const c = plan.get(r.id), q = Math.round(r.qty) || 1;
+    el.innerHTML = !c ? '' : `編號 <b class="num">${esc(codeStr(c.p, c.n))}${q > 1 ? '-1 ～ -' + Math.min(99, q) : ''}</b>${c.clash ? `<span class="clash">${esc(codeStr(c.p, c.clash))} 已經用過，改編新號</span>` : ''}`; }
 }
 async function saveImport() {
-  if (impBusy) return; impBusy = true; const b = $('#impbar'), on = rows.filter(r => !r.skip), next = codeMaker(on), org = $('#iOrigin').value.trim(), loc = $('#iLoc').value.trim(), t = Date.now(); let made = 0;
+  if (impBusy) return; impBusy = true; const b = $('#impbar'), on = rows.filter(r => !r.skip), plan = planCodes(), done = [], org = $('#iOrigin').value.trim(), loc = $('#iLoc').value.trim(), t = Date.now(); let made = 0;
   try {
     for (const [x, r] of on.entries()) {
       b.innerHTML = `<span>儲存中 ${x + 1} / ${on.length}，請不要關閉頁面</span>`;
       const ops = [], pid = r.photo ? r.id : null; if (pid) ops.push([C_PHOTOS, pid, { data: r.photo }]);
-      const n = Math.min(99, Math.round(r.qty) || 1), base = next(r), u = rowUse(r), used = u.st !== 'in', use = used ? { exhibition: u.ex, out: u.out, due: u.due, by: '', note: '' } : null;
-      for (let k = 0; k < n; k++) ops.push([C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, fw: catOf(r.cat).mode === 'frame' ? r.fw ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: u.st, use, removed: null, history: [{ t: 'in', date: today(), by: me }, ...(used ? [{ t: u.st, date: u.out, due: u.due, exhibition: u.ex, person: '', by: me, note: '' }] : [])], createdAt: t + x }]);
-      await store.write(ops); made += n; rows = rows.filter(y => y !== r);
+      const n = Math.min(99, Math.round(r.qty) || 1), want = plan.get(r.id), u = rowUse(r), used = u.st !== 'in', use = used ? { exhibition: u.ex, out: u.out, due: u.due, by: '', note: '' } : null;
+      const make = base => Array.from({ length: n }, (_, k) => [C_ITEMS, uid(), { code: n > 1 ? base + '-' + (k + 1) : base, cat: r.cat, l: r.l ?? null, w: r.w ?? null, h: r.h ?? null, inch: catOf(r.cat).mode === 'screen' ? r.inch ?? null : null, fw: catOf(r.cat).mode === 'frame' ? r.fw ?? null : null, note: (r.note || '').trim(), origin: (r.origin || '').trim() || org, location: loc, thumb: r.thumb || '', photoId: pid, fileName: r.fileName || '', status: u.st, use, removed: null, history: [{ t: 'in', date: today(), by: me }, ...(used ? [{ t: u.st, date: u.out, due: u.due, exhibition: u.ex, person: '', by: me, note: '' }] : [])], createdAt: t + x }]);
+      let ids = []; const base = await store.codes(reg => {
+        const set = usedNumbers(reg)[want.p] || new Set(), c = codeStr(want.p, set.has(want.n) ? nextNum(new Set([...set, ...[...plan.values()].filter(v => v.p === want.p).map(v => v.n)])) : want.n);
+        regAdd(reg, [c]); const its = make(c); ids = its.map(x => x[1]); return { ops: [...ops, ...its], result: c };
+      });
+      done.push({ r, base, n, ids }); made += n; rows = rows.filter(y => y !== r);
     }
-    toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...filt, ...F0 }; if ($('#fQ')) $('#fQ').value = ''; go('list');
-  } catch (e) { impBusy = false; drawRows(); toast((made ? `已建立 ${made} 件，其餘未完成。` : '') + errMsg(e), true); }
+    toast(`已建立 ${made} 件庫存` + (rows.length ? `，未勾選的 ${rows.length} 筆沒有加入` : '')); rows = []; impBusy = false; drawRows(); filt = { ...filt, ...F0 }; if ($('#fQ')) $('#fQ').value = ''; go('list'); codeList(done);
+  } catch (e) { impBusy = false; if (done.length) codeList(done); drawRows(); toast((made ? `已建立 ${made} 件，其餘未完成。` : '') + errMsg(e), true); }
 }
 
 /* ===== 品項設定 ===== */
 let draft = [];
 function buildCats() { draft = structuredClone(cats); drawCats(); }
 function drawCats() {
-  $('#v-cats').innerHTML = `<h2>品項設定</h2><p class="lead">可以自行增加品項。檔名裡出現「辨識關鍵字」就會自動歸到該品項，多個關鍵字用逗號分開。</p><div class="clist">${draft.map((c, i) => { const n = items.filter(x => x.cat === c.id).length;
+  $('#v-cats').innerHTML = `<h2>品項設定</h2><p class="lead">可以自行增加品項。檔名裡出現「辨識關鍵字」就會自動歸到該品項，多個關鍵字用逗號分開。修改名稱或編號字首，不會改變已建立物件的編號。</p><div class="clist">${draft.map((c, i) => { const n = items.filter(x => x.cat === c.id).length;
     return `<div class="crow" data-i="${i}"><div class="cnt num" title="目前件數">${n}</div><label>名稱<input data-k="name" value="${esc(c.name)}"></label><label>編號字首<input data-k="prefix" maxlength="4" value="${esc(c.prefix)}"></label><label class="w3">尺寸類型<select data-k="mode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${c.mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="w3">辨識關鍵字<input data-k="keywords" value="${esc(c.keywords)}"></label><button class="btn danger sm w3" data-a="delcat" data-i="${i}" ${n ? 'disabled title="還有庫存使用這個品項，不能刪除"' : ''}>刪除</button></div>`; }).join('')}</div>
   <button class="btn" data-a="addcat">新增品項</button> <button class="btn primary" data-a="savecats">儲存設定</button><p class="ferr" id="cErr"></p>`;
   $('#v-cats').oninput = e => { const i = e.target.closest('.crow')?.dataset.i, k = e.target.dataset.k; if (k) draft[i][k] = e.target.value; };
@@ -765,7 +807,7 @@ function openItem(id) {
   const acts = i.status === 'in' ? B('use','選用','primary') + B('edit','編輯資料') + B('remove','移出庫存') : i.status === 'out' ? B('restore','放回庫存','primary') + B('edit','編輯資料') + B('delete','永久刪除','danger') : B('back','歸還入庫','primary') + B('move','轉到其他展') + B('edituse','修改使用資料') + B('edit','編輯資料') + B('remove','移出庫存');
   const u = i.use, R = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   const m = modal(`<div class="mhead"><h3>${esc(c.name)} ${esc(i.code)}</h3><button class="btn sm" data-a="close">關閉</button></div><div class="det"><div class="bigpic">${i.thumb ? `<img src="${esc(i.thumb)}" alt="${esc(c.name + ' ' + i.code)}">` : '沒有照片'}</div><div><div class="dim" style="font-size:22px">${dimText(i)}</div>${stTag(i)}
-  <dl>${u ? R('用在哪個展', u.exhibition) + R('出庫日', fd(u.out)) + (i.status === 'temp' ? R('預計歸還', fd(u.due) || '未定') : '') + R('經手人', u.by) + R('使用備註', u.note) : ''}${i.removed ? R('移出原因', i.removed.reason) + R('移出日', fd(i.removed.date)) + R('說明', i.removed.note) : ''}${R('原來來自', i.origin)}${R('存放位置', i.location)}${R('備註', i.note)}${R('照片檔名', i.fileName)}</dl><div class="acts2">${acts}</div></div></div><h3>使用紀錄</h3><ul class="hist">${[...(i.history || [])].reverse().map(histLine).join('') || '<li>還沒有紀錄</li>'}</ul>`, true);
+  <dl>${u ? R('用在哪個展', u.exhibition) + R('出庫日', fd(u.out)) + (i.status === 'temp' ? R('預計歸還', fd(u.due) || '未定') : '') + R('經手人', u.by) + R('使用備註', u.note) : ''}${i.removed ? R('移出原因', i.removed.reason) + R('移出日', fd(i.removed.date)) + R('說明', i.removed.note) : ''}${R('原來來自', i.origin)}${R('存放位置', i.location)}${R('備註', i.note)}${R('照片檔名', i.fileName)}</dl><div class="acts2">${acts}${B('label','列印標籤')}</div></div></div><h3>使用紀錄</h3><ul class="hist">${[...(i.history || [])].reverse().map(histLine).join('') || '<li>還沒有紀錄</li>'}</ul>`, true);
   m.classList.add('det1'); m.dataset.item = id;
   if (i.photoId) store.get(C_PHOTOS, i.photoId).then(p => { const g = $('.bigpic img', m); if (p?.data && g) g.src = p.data; }).catch(() => {});
 }
@@ -828,29 +870,93 @@ function removeDialog(ids) {
     });
     ii.forEach(i => sel.delete(i)); refresh(); reopen(ii); toast(use ? `${a.length} 件已出庫到「${use.exhibition}」，可在「出庫」查看` : `${a.length} 件已移出，可在「出庫」查看`); });
 }
+function codeList(done) {
+  modal(`<div class="mhead"><h3>請貼上編號</h3><button class="btn sm" data-a="close">完成</button></div><p class="lead">以下編號已固定，不會再變動，可以貼到物品上。</p><div class="acts2"><button class="btn primary" data-a="label" data-ids="${done.flatMap(x => x.ids)}">列印這批標籤</button></div><ul class="clabels">${done.map(({ r, base, n }) => `<li>${r.thumb ? `<img src="${r.thumb}" alt="">` : '<span></span>'}<div><b class="num">${esc(base)}${n > 1 ? `-1 ～ ${esc(base)}-${n}` : ''}</b><div class="sub">${dimText(r)}${n > 1 ? `，共 ${n} 件` : ''}</div></div></li>`).join('')}</ul>`);
+}
+/* ===== 列印標籤 ===== */
+const LB_PRE = {
+  cut:   { t: 'A4 一般紙，印完裁切（90 × 50 mm）', kind: 'a4', w: 90, h: 50, top: 23, left: 15, gx: 0, gy: 0, line: true },
+  a4s:   { t: 'A4 標籤貼紙，3 欄 × 8 列（70 × 37 mm）', kind: 'a4', w: 70, h: 37, top: 0, left: 0, gx: 0, gy: 0, line: false },
+  roll:  { t: '標籤機（50 × 30 mm）', kind: 'roll', w: 50, h: 30, top: 0, left: 0, gx: 0, gy: 0, line: false },
+  a4x:   { t: '自訂 A4 貼紙', kind: 'a4' }, rollx: { t: '自訂標籤機', kind: 'roll' }
+};
+const lbDef = () => ({ pre: 'cut', ...LB_PRE.cut, cat: true, dim: true, note: false, origin: false, loc: false });
+function lbWidth(t, bold) { const x = (lbWidth.c ||= document.createElement('canvas').getContext('2d')); x.font = `${bold ? 700 : 400} 100px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; return x.measureText(t).width / 100; }
+function labelHtml(i, o, pos = '') { // 字級依標籤大小自動調整，編號最大
+  const pad = Math.max(1.2, Math.min(o.w, o.h) * .06, o.kind === 'a4' && Math.min(o.left, o.top) < 4 && Math.min(o.w, o.h) > 25 ? 4.5 : 0), W = o.w - pad * 2 - .6, H = o.h - pad * 2 - .4, c = catOf(i.cat).name;
+  const d = dimText(i).replace(/<br>/g, '　').replace(/<[^>]+>/g, ''), ls = [];
+  if (o.cat) ls.push([c, 0]); if (o.dim && d !== '未填尺寸') ls.push([d, 1]);
+  if (o.note && i.note) ls.push([i.note, 0]); if (o.origin && i.origin) ls.push(['來自：' + i.origin, 0]); if (o.loc && i.location) ls.push(['位置：' + i.location, 0]);
+  const code = String(i.code || ''), cnt = ['cat','dim','note','origin','loc'].filter(k => o[k]).length, sm = cnt ? Math.max(1.9, Math.min(5, H * .5 / cnt / 1.2)) : 0;
+  const big = Math.max(2.5, Math.min((H - cnt * sm * 1.2) / 1.08, W * .95 / lbWidth(o.wide || code, true), 22));
+  return `<div class="lb ${o.line ? 'cutline' : ''}" style="width:${o.w}mm;height:${o.h}mm;padding:${r2(pad)}mm;${pos}"><b style="font-size:${r2(big)}mm">${esc(code)}</b>${ls.map(([t, dim]) => `<span class="${dim ? 'ld' : ''}" style="font-size:${r2(dim ? Math.max(1.6, Math.min(sm, W * .95 / lbWidth(t, true))) : sm)}mm">${esc(t)}</span>`).join('')}</div>`;
+}
+function labelPages(a, o, start = 1) {
+  if (o.kind === 'roll') return { per: 1, cols: 1, rowsN: 1, pages: a.map(i => `<div class="pg" style="width:${o.w}mm;height:${r2(o.h - .1)}mm">${labelHtml(i, o, 'left:0;top:0')}</div>`) };
+  const cols = Math.floor((210 - o.left + o.gx + .01) / (o.w + o.gx)), rowsN = Math.floor((297 - o.top + o.gy + .01) / (o.h + o.gy)), per = cols * rowsN; if (per < 1) return { per: 0, cols, rowsN, pages: [] };
+  const cells = [...Array(Math.min(start, per) - 1).fill(null), ...a], pages = [];
+  for (let k = 0; k < cells.length; k += per) pages.push(`<div class="pg" style="width:210mm;height:296.8mm">${cells.slice(k, k + per).map((i, n) => i ? labelHtml(i, o, `left:${r2(o.left + (n % cols) * (o.w + o.gx))}mm;top:${r2(o.top + Math.floor(n / cols) * (o.h + o.gy))}mm`) : '').join('')}</div>`);
+  return { per, cols, rowsN, pages };
+}
+function labelDialog(ids) {
+  const ci = i => cats.findIndex(c => c.id === i.cat), a = byIds(ids).sort((x, y) => ci(x) - ci(y) || (x.code || '').localeCompare(y.code || '', 'zh-Hant', { numeric: true })); if (!a.length) return;
+  let o = lbDef(); try { o = { ...o, ...JSON.parse(localStorage.getItem('stock-label') || '{}') }; } catch {} if (!LB_PRE[o.pre]) o = lbDef();
+  o.wide = a.map(i => i.code || '').sort((x, y) => lbWidth(y, true) - lbWidth(x, true))[0]; // 同一批用同樣大小的編號
+  const F = (k, t, cls = '') => `<div class="field ${cls}"><label for="lb_${k}">${t}</label><input id="lb_${k}" data-l="${k}" type="number" inputmode="decimal" min="0" step="any" value="${o[k] ?? 0}"></div>`, C = (k, t) => `<label class="check"><input type="checkbox" data-c="${k}" ${o[k] ? 'checked' : ''}> ${t}</label>`;
+  const m = modal(`<form><h3>列印標籤：${a.length} 張</h3><div class="field"><label for="lbPre">標籤紙</label><select id="lbPre">${Object.entries(LB_PRE).map(([k, v]) => `<option value="${k}" ${o.pre === k ? 'selected' : ''}>${v.t}</option>`).join('')}</select></div>
+  <div class="cols">${F('w', '標籤寬（mm）')}${F('h', '標籤高（mm）')}${F('top', '紙張上緣到第一張（mm）', 'a4')}${F('left', '紙張左緣到第一張（mm）', 'a4')}${F('gx', '左右間隔（mm）', 'a4')}${F('gy', '上下間隔（mm）', 'a4')}<div class="field a4"><label for="lbStart">從第幾格開始印</label><input id="lbStart" type="number" min="1" step="1" value="1"></div></div>
+  <div class="lbopts">${C('cat', '品項')}${C('dim', '尺寸')}${C('note', '備註')}${C('origin', '來自哪個展')}${C('loc', '存放位置')}${C('line', '印出裁切線')}</div>
+  <div class="lbprev" id="lbPrev"></div><p class="sub" id="lbInfo"></p><p class="sub">列印視窗請選「實際大小／100%」、邊界選「無」。${'第一次使用請先印一張普通紙，和標籤紙對齊看看。'}</p>${foot('列印')}</form>`);
+  const start = () => Math.max(1, Math.floor(+$('#lbStart', m).value) || 1);
+  const bad = () => o.w < 15 || o.w > 210 || o.h < 8 || o.h > 297 ? '標籤寬需在 15～210 mm，高需在 8～297 mm。' : o.kind === 'a4' && labelPages(a, o).per < 1 ? '一張 A4 放不下這個尺寸，請調整大小或邊距。' : o.kind === 'a4' && start() > labelPages([], o).per ? `每頁只有 ${labelPages([], o).per} 格，請重填從第幾格開始。` : '';
+  const draw = () => {
+    $$('.a4', m).forEach(x => x.classList.toggle('hidden', o.kind !== 'a4')); const e = bad(); $('.ferr', m).textContent = e; $('[type=submit]', m).disabled = !!e;
+    if (e) { $('#lbPrev', m).innerHTML = ''; $('#lbInfo', m).textContent = ''; return; }
+    $('#lbPrev', m).innerHTML = labelHtml(a[0], o); const r = labelPages(a, o, start()); $('#lbInfo', m).textContent = o.kind === 'a4' ? `每頁 ${r.cols} 欄 × ${r.rowsN} 列，共 ${r.pages.length} 頁` : `每張標籤一頁，共 ${r.pages.length} 張`;
+  };
+  $('#lbPre', m).onchange = e => { const v = LB_PRE[e.target.value]; o = { ...o, ...v, pre: e.target.value }; delete o.t; $$('[data-l]', m).forEach(i => i.value = o[i.dataset.l] ?? 0); $$('[data-c]', m).forEach(i => i.checked = !!o[i.dataset.c]); draw(); };
+  m.oninput = e => { const d = e.target.dataset; if (d.l) { o[d.l] = Math.max(0, +e.target.value || 0); const x = o.kind === 'a4' ? 'a4x' : 'rollx'; o.pre = x; $('#lbPre', m).value = x; } else if (d.c) o[d.c] = e.target.checked; else if (e.target.id !== 'lbStart') return; draw(); };
+  draw(); document.fonts?.ready.then(() => m.isConnected && draw());
+  form(m, async () => {
+    const e = bad(); if (e) throw userErr(e); const { t, wide, ...save } = o; try { localStorage.setItem('stock-label', JSON.stringify(save)); } catch {}
+    printLabels(labelPages(a, o, start()).pages, o);
+  });
+}
+function printLabels(pages, o) {
+  let st = $('#pageCss'); if (!st) { st = document.createElement('style'); st.id = 'pageCss'; document.head.append(st); }
+  st.textContent = `@page{size:${o.kind === 'a4' ? 'A4 portrait' : `${o.w}mm ${o.h}mm`};margin:0}`;
+  $('#print').innerHTML = pages.join(''); document.body.classList.add('printing');
+  addEventListener('afterprint', () => { document.body.classList.remove('printing'); st.textContent = ''; }, { once: true });
+  setTimeout(() => print(), 60);
+}
 function editDialog(id) {
   const i = byIds(id)[0]; if (!i) return; let np = null;
-  const m = modal(`<form><h3>編輯 ${esc(i.code)}</h3><div class="cols"><div class="field"><label for="eCat">品項</label><select id="eCat" name="cat">${catOpts(i.cat)}</select></div><div class="field"><label for="eCode">編號</label><input id="eCode" name="code" required value="${esc(i.code)}"></div></div>
+  const m = modal(`<form><h3>編輯 ${esc(i.code)}</h3><div class="cols"><div class="field"><label for="eCat">品項</label><select id="eCat" name="cat">${catOpts(i.cat)}</select></div><div class="field"><label for="eCode">編號</label><input id="eCode" name="code" required readonly value="${esc(i.code)}"><label class="check"><input type="checkbox" id="eUn"> 修改編號</label></div></div><p class="warn hidden" id="eUnT">改了之後，請記得更換物品上的標籤。</p>
   <div class="field" id="eInF"><label for="eIn">吋數</label><input id="eIn" name="inch" type="number" min="0" step="any" value="${i.inch ?? ''}"></div><div class="c3">${['l','w','h'].map(k => `<div class="field"><label for="e_${k}"></label><input id="e_${k}" name="${k}" type="number" inputmode="decimal" min="0" step="any" value="${i[k] ?? ''}"></div>`).join('')}</div><div class="field" id="eFwF"><label for="eFw">框寬（cm）</label><input id="eFw" name="fw" type="number" inputmode="decimal" min="0" step="any" value="${i.fw ?? ''}"></div>
   <div class="cols"><div class="field"><label for="eO">原來來自哪個展</label><input id="eO" name="origin" list="dlExh" value="${esc(i.origin)}"></div><div class="field"><label for="eL">存放位置</label><input id="eL" name="location" list="dlLoc" value="${esc(i.location)}"></div></div><div class="field"><label for="eN">備註</label><textarea id="eN" name="note">${esc(i.note)}</textarea></div>
   <div class="field"><label for="eP">更換照片</label><input id="eP" type="file" accept="image/*"></div>${foot('儲存資料')}</form>`);
   const sy = () => { const md = catOf($('#eCat', m).value).mode; ['l','w','h'].forEach((k, x) => $(`[for=e_${k}]`, m).textContent = LABELS[md][x] + '（cm）'); $('#eInF', m).classList.toggle('hidden', md !== 'screen'); $('#eFwF', m).classList.toggle('hidden', md !== 'frame'); }; $('#eCat', m).onchange = sy; sy();
+  $('#eUn', m).onchange = e => { const c = $('#eCode', m); c.readOnly = !e.target.checked; $('#eUnT', m).classList.toggle('hidden', c.readOnly); if (c.readOnly) c.value = i.code; else c.focus(); };
   form(m, async f => {
     const code = f.get('code').trim(); if (items.some(x => x.id !== i.id && x.code === code)) throw userErr(`編號 ${code} 已經有其他物件使用。`);
     const file = $('#eP', m).files[0]; if (file) try { np = await shrink(file); } catch { throw userErr('這張照片讀取失敗，請改用 JPG 或 PNG。'); }
     const d = { cat: f.get('cat'), code, inch: catOf(f.get('cat')).mode === 'screen' ? numOr(f.get('inch')) : null, fw: catOf(f.get('cat')).mode === 'frame' ? numOr(f.get('fw')) : null, l: numOr(f.get('l')), w: numOr(f.get('w')), h: numOr(f.get('h')), origin: f.get('origin').trim(), location: f.get('location').trim(), note: f.get('note').trim() }, ops = [];
     if (np) { d.photoId = uid(); d.thumb = np.thumb; ops.push([C_PHOTOS, d.photoId, { data: np.photo }], ...dropPhoto(i)); }
+    if (code !== i.code) await store.codes(reg => { regAdd(reg, [i.code, code]); return {}; });
     await store.write([[C_ITEMS, i.id, d], ...ops]); reopen([i.id]); toast('已儲存');
   });
 }
 const dropPhoto = i => i.photoId && !items.some(x => x.id !== i.id && x.photoId === i.photoId) ? [[C_PHOTOS, i.photoId, null]] : [];
 function deleteDialog(ids) {
   const a = byIds(ids); if (!a.length) return; const n = a.length, busy = a.filter(i => i.status === 'perm' || i.status === 'temp').length;
-  const m = modal(`<form><h3>永久刪除 ${n > 1 ? n + ' 件' : esc(a[0].code)}？</h3><p class="lead">${n > 1 ? esc(names(a)) + '。' : ''}照片、資料和使用紀錄都會刪除，無法復原。${busy ? `<br><b class="d-dn">其中 ${busy} 件還在展場使用中。</b>` : ''}<br>報廢或送出的物件，建議改用「移出庫存」，紀錄會保留。</p>${n > 1 ? `<label class="check"><input type="checkbox" required> 我確定要永久刪除這 ${n} 件</label>` : ''}${foot('永久刪除')}</form>`);
-  form(m, async () => {
+  const m = modal(`<form><h3>永久刪除 ${n > 1 ? n + ' 件' : esc(a[0].code)}？</h3><p class="lead">${n > 1 ? esc(names(a)) + '。' : ''}照片、資料和使用紀錄都會刪除，無法復原。${busy ? `<br><b class="d-dn">其中 ${busy} 件還在展場使用中。</b>` : ''}<br>報廢或送出的物件，建議改用「移出庫存」，紀錄會保留。</p>${n > 1 ? `<label class="check"><input type="checkbox" required> 我確定要永久刪除這 ${n} 件</label>` : ''}<label class="check keepc"><input type="checkbox" name="keep" checked> 編號不再給其他物件使用（已貼標籤請保持勾選）</label>${foot('永久刪除')}</form>`);
+  form(m, async f => {
     const del = new Set(a.map(i => i.id)), keep = new Set(items.filter(i => !del.has(i.id)).map(i => i.photoId)), ph = [...new Set(a.map(i => i.photoId).filter(p => p && !keep.has(p)))];
     const ops = [...a.map(i => [C_ITEMS, i.id, null]), ...ph.map(p => [C_PHOTOS, p, null])];
+    const hold = !!f.get('keep'), left = items.filter(i => !del.has(i.id)).map(i => parseCode(i.code)).filter(Boolean);
+    if (hold) await store.codes(reg => { regAdd(reg, a.map(i => i.code)); return {}; });
     for (let k = 0; k < ops.length; k += 400) await store.write(ops.slice(k, k + 400));
+    if (!hold) await store.codes(reg => { for (const i of a) { const c = parseCode(i.code); if (c && reg[c.p] && !left.some(x => x.p === c.p && x.n === c.n)) reg[c.p] = reg[c.p].filter(n => n !== c.n); } return {}; });
     del.forEach(i => sel.delete(i)); $$('.modal.det1').forEach(x => x.remove()); refresh(); toast(`已刪除 ${n} 件`);
   });
 }
@@ -867,7 +973,7 @@ const ACT = {
   demo: () => startDemo(), view: d => go(d.v), logout: async () => { if (rows.length && !confirm('還有照片沒建立成庫存，確定要離開嗎？')) return; isDemo ? leave() : await fb.Au.signOut(fb.auth); },
   fst: d => { filt.st = d.v; limit = 60; drawList(); }, fcat: d => { filt.cat = d.v; limit = 60; drawList(); }, more: () => { limit += 60; drawList(); }, csv,
   open: (d, el, e) => picking && el.closest('#listOut') ? pick(d.id, !sel.has(d.id), e.shiftKey) : openItem(d.id), picking: () => { picking = !picking; drawSelRow(); }, close: (d, el) => el.closest('.modal').remove(), clearsel: () => { sel.clear(); refresh(); },
-  use: d => useDialog(d.ids, 'use'), move: d => useDialog(d.ids, 'move'), edituse: d => useDialog(d.ids, 'edit'), back: d => backDialog(d.ids), remove: d => removeDialog(d.ids), edit: d => editDialog(d.ids), delete: d => deleteDialog(d.ids), restore: d => restore(d.ids),
+  label: d => labelDialog(d.ids), use: d => useDialog(d.ids, 'use'), move: d => useDialog(d.ids, 'move'), edituse: d => useDialog(d.ids, 'edit'), back: d => backDialog(d.ids), remove: d => removeDialog(d.ids), edit: d => editDialog(d.ids), delete: d => deleteDialog(d.ids), restore: d => restore(d.ids),
   addblank: () => { rows.unshift({ id: uid(), fileName: '', cat: $('#iCat').value, qty: 1, note: '', origin: '', touched: true }); drawRows(); }, rmrow: d => { rows = rows.filter(r => r.id !== d.id); drawRows(); }, clearrows: () => { rows = []; drawRows(); }, saveimp: saveImport,
   zoom: d => zoomRow(d.id), closezoom: (d, el) => { el.closest('.modal').remove(); drawRows(); },
   big: (d, el) => { const z = el.classList.toggle('zoomed'); if (z) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; } },
