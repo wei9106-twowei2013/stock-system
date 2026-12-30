@@ -141,10 +141,12 @@ main{max-width:1180px;margin:0 auto;padding:22px 24px 110px}
 .savebar{position:fixed;left:0;right:0;bottom:0;background:var(--paper);border-top:1px solid var(--line);padding:12px 24px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;z-index:6}
 .savebar span{font-weight:500}
 
-.crow{display:grid;grid-template-columns:36px minmax(100px,1fr) 80px minmax(150px,1fr) minmax(140px,1.6fr) auto;gap:8px;align-items:end;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+.crow{display:grid;grid-template-columns:96px minmax(100px,1fr) 80px minmax(150px,1fr) minmax(140px,1.6fr) auto;gap:8px;align-items:end;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
 .crow label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px;min-width:0}
 .clist{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;margin-bottom:14px}
-.crow .cnt{font-weight:700;padding-bottom:8px;text-align:center}
+.ord{display:flex;align-items:center;gap:4px;padding-bottom:3px} .ord .btn{padding:4px 7px}
+.grip{width:24px;height:30px;cursor:grab;touch-action:none;background:radial-gradient(circle,#8fa39e 1.6px,transparent 2px) center/8px 8px;border-radius:6px} .grip:hover{background-color:var(--brand-soft)}
+.dragging{opacity:.55;outline:2px solid var(--brand);outline-offset:-1px} .sorting,.sorting *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
 
 .modal{position:fixed;inset:0;background:rgba(20,38,35,.5);display:flex;align-items:flex-start;justify-content:center;padding:36px 16px;overflow-y:auto;z-index:20}
 .box{background:var(--paper);border-radius:var(--r-lg);width:100%;max-width:560px;padding:22px 24px}
@@ -186,7 +188,7 @@ button.pic{border:0;padding:0;position:relative}
   .mrow .fig{grid-column:2/4} .mrow .acts{grid-column:2/4;flex-direction:row}
   .ifs{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ifs.ifs2{grid-template-columns:1fr 1fr} .ifs .w2{grid-column:span 2} .ifs .w4{grid-column:1/-1}
-  .crow{grid-template-columns:36px 1fr 1fr} .crow .w3{grid-column:1/-1}
+  .crow{grid-template-columns:96px 1fr 1fr} .crow .w3{grid-column:1/-1}
 }
 @media (max-width:760px){
   .subchips{margin-left:0;padding-left:0;border-left:0;flex-basis:100%} .view{grid-template-columns:1fr;gap:12px} .view .bigpic{height:46vh} .view .bigpic img{max-height:46vh}
@@ -314,9 +316,10 @@ const zhNum = t => { if (/^\d+$/.test(t)) return +t; const d = c => '零一二�
 const RES = /(1024|1280|1366|1440|1600|1920|2560|3440|3840|4096)\s*[x×*]\s*(720|768|800|900|1024|1080|1200|1440|1600|2160)(?!\d)/ig;
 const A_SIZE = { 0:[118.9,84.1], 1:[84.1,59.4], 2:[59.4,42], 3:[42,29.7], 4:[29.7,21], 5:[21,14.8] };
 
+const bareName = n => String(n || '').replace(/^\s*\d+\s*[.．、)]\s*/, ''); // 「5.畫框」→「畫框」
 function detectCat(text, cats) {
   const t = text.toLowerCase(); let best = null;
-  for (const c of cats) for (const k of [c.name, ...String(c.keywords || '').split(/[,，、]/)]) {
+  for (const c of cats) for (const k of [bareName(c.name), ...String(c.keywords || '').split(/[,，、]/)]) {
     const kw = k.trim().toLowerCase(); if (!kw) continue;
     if (t.includes(kw) && (!best || kw.length > best.kw.length)) best = { cat: c, kw };
   }
@@ -340,7 +343,7 @@ function parseName(fileName, path, defUnit, defCat, cats) {
   const mode = cat?.mode || 'box';
   if (/^(img|dsc|dscf|dscn|pxl|image|photo|line_album|screenshot|截圖)[-_ ]?[\d_\- ]*[a-z]?$/i.test(s)) { out.warn.push('檔名沒有尺寸，請自行填寫'); return out; }
   if (hit) { // 移除品項名稱；像「展示罩」這種含其他字的詞會留在備註
-    for (const k of [hit.cat.name, hit.kw]) {
+    for (const k of [bareName(hit.cat.name), hit.kw]) {
       const e = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       s = k.length >= 3 ? s.replace(new RegExp(e, 'i'), ' ') : s.replace(new RegExp('(^|[_\\s\\-\\d])' + e + '(?=$|[_\\s\\-\\d])', 'i'), '$1 ');
     }
@@ -546,6 +549,7 @@ function buildList() {
   <div class="tools"><input id="fQ" type="search" placeholder="搜尋編號、尺寸、備註、展覽、位置" aria-label="搜尋庫存">
   <select id="fSort" aria-label="排列順序">${Object.entries(SORTS).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select>
   <button class="btn" data-a="csv">匯出 Excel 清單</button></div><div class="selrow" id="selrow"></div><div id="listOut"></div>`;
+  sortable($('#fCat'), '.chip[data-v]:not([data-v=""])', '.chip', false, false, (els, el, cancel) => cancel ? drawList() : saveOrder(els.map(x => x.dataset.v)));
   $('#fQ').value = filt.q; $('#fSort').value = filt.sort;
   $('#fQ').oninput = e => { filt.q = e.target.value; limit = 60; drawList(); };
   $('#fSort').onchange = e => { filt.sort = e.target.value; try { localStorage.setItem('stock-sort', filt.sort); } catch {} drawList(); };
@@ -596,7 +600,7 @@ function drawList() {
   const n = s => items.filter(i => stOk(i, s)).length;
   const chip = ([k, t]) => `<button class="chip ${k === 'late' && n(k) ? 'late' : ''} ${filt.st === k ? 'on' : ''}" aria-pressed="${filt.st === k}" data-a="fst" data-v="${k}">${t}<b class="num">${n(k)}</b></button>`;
   $('#fSt').innerHTML = [['all','全部'],['in','在庫'],['away','出庫']].map(chip).join('') + '<span class="subchips" role="group" aria-label="出庫分類"><span>出庫分類</span>' + [['temp','特展'],['perm','常設展'],['late','逾期未歸'],['out','已移出']].map(chip).join('') + '</span>';
-  $('#fCat').innerHTML = [{ id: '', name: '所有品項' }, ...cats].map(c => `<button class="chip ${filt.cat === c.id ? 'on' : ''}" aria-pressed="${filt.cat === c.id}" data-a="fcat" data-v="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+  $('#fCat').innerHTML = [{ id: '', name: '所有品項' }, ...cats].map(c => `<button class="chip ${filt.cat === c.id ? 'on' : ''}" aria-pressed="${filt.cat === c.id}" data-a="fcat" data-v="${esc(c.id)}"${c.id ? ' title="按住可拖曳調整順序"' : ''}>${esc(c.name)}</button>`).join('');
   const r = filtered();
   $('#listOut').innerHTML = !items.length ? `<div class="empty">還沒有任何庫存。放入照片後，系統會依檔名建立資料。<br><button class="btn primary" data-a="view" data-v="import">放入照片</button></div>`
     : !r.length ? '<div class="empty">沒有符合條件的物件。</div>'
@@ -780,10 +784,34 @@ async function saveImport() {
 let draft = [];
 function buildCats() { draft = structuredClone(cats); drawCats(); }
 function drawCats() {
-  $('#v-cats').innerHTML = `<h2>品項設定</h2><p class="lead">可以自行增加品項。檔名裡出現「辨識關鍵字」就會自動歸到該品項，多個關鍵字用逗號分開。修改名稱或編號字首，不會改變已建立物件的編號。</p><div class="clist">${draft.map((c, i) => { const n = items.filter(x => x.cat === c.id).length;
-    return `<div class="crow" data-i="${i}"><div class="cnt num" title="目前件數">${n}</div><label>名稱<input data-k="name" value="${esc(c.name)}"></label><label>編號字首<input data-k="prefix" maxlength="4" value="${esc(c.prefix)}"></label><label class="w3">尺寸類型<select data-k="mode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${c.mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="w3">辨識關鍵字<input data-k="keywords" value="${esc(c.keywords)}"></label><button class="btn danger sm w3" data-a="delcat" data-i="${i}" ${n ? 'disabled title="還有庫存使用這個品項，不能刪除"' : ''}>刪除</button></div>`; }).join('')}</div>
+  $('#v-cats').innerHTML = `<h2>品項設定</h2><p class="lead">可以自行增加品項，拖曳左邊的把手或按 ↑↓ 調整前後順序。檔名裡出現「辨識關鍵字」就會自動歸到該品項，多個關鍵字用逗號分開。修改名稱或編號字首，不會改變已建立物件的編號。</p><div class="clist">${draft.map((c, i) => { const n = items.filter(x => x.cat === c.id).length;
+    return `<div class="crow" data-i="${i}"><div class="ord"><button class="btn sm" data-a="catup" data-i="${i}" aria-label="往前移" ${i ? '' : 'disabled'}>↑</button><span class="grip" title="拖曳調整順序" aria-hidden="true"></span><button class="btn sm" data-a="catdown" data-i="${i}" aria-label="往後移" ${i < draft.length - 1 ? '' : 'disabled'}>↓</button></div><label>名稱（${n} 件）<input data-k="name" value="${esc(c.name)}"></label><label>編號字首<input data-k="prefix" maxlength="4" value="${esc(c.prefix)}"></label><label class="w3">尺寸類型<select data-k="mode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${c.mode === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label><label class="w3">辨識關鍵字<input data-k="keywords" value="${esc(c.keywords)}"></label><button class="btn danger sm w3" data-a="delcat" data-i="${i}" ${n ? 'disabled title="還有庫存使用這個品項，不能刪除"' : ''}>刪除</button></div>`; }).join('')}</div>
   <button class="btn" data-a="addcat">新增品項</button> <button class="btn primary" data-a="savecats">儲存設定</button><p class="ferr" id="cErr"></p>`;
   $('#v-cats').oninput = e => { const i = e.target.closest('.crow')?.dataset.i, k = e.target.dataset.k; if (k) draft[i][k] = e.target.value; };
+}
+function moveCat(from, to) { if (to < 0 || to >= draft.length || from === to) return; draft.splice(to, 0, draft.splice(from, 1)[0]); drawCats(); $('#cErr').textContent = '順序已調整，按「儲存設定」後生效。'; }
+/* 拖曳排序：item 是可移動的元素，handle 是可以按住拖的位置 */
+function sortable(root, item, handle, vertical, touch, done) {
+  root.addEventListener('pointerdown', e => {
+    const h = e.target.closest(handle), el = h?.closest(item); if (!el || e.button || (!touch && e.pointerType !== 'mouse')) return;
+    const x0 = e.clientX, y0 = e.clientY; let on = false;
+    const move = v => {
+      if (!on) { if (Math.hypot(v.clientX - x0, v.clientY - y0) < 6) return; on = true; el.classList.add('dragging'); document.body.classList.add('sorting'); }
+      v.preventDefault(); const t = document.elementFromPoint(v.clientX, v.clientY)?.closest(item); if (!t || t === el || t.parentNode !== el.parentNode) return;
+      const b = t.getBoundingClientRect(), after = vertical ? v.clientY > b.top + b.height / 2 : v.clientX > b.left + b.width / 2;
+      const ref = after ? t.nextSibling : t; if (ref !== el && (ref || el.nextSibling)) t.parentNode.insertBefore(el, ref);
+    };
+    const end = v => { document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', end); document.removeEventListener('pointercancel', end); if (!on) return;
+      el.classList.remove('dragging'); document.body.classList.remove('sorting');
+      const stop = c => { c.stopPropagation(); c.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, true), 50);
+      done([...el.parentNode.querySelectorAll(item)], el, v.type === 'pointercancel'); };
+    document.addEventListener('pointermove', move, { passive: false }); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  });
+}
+async function saveOrder(ids) { // 清單上方直接拖曳品項，放開就儲存
+  const next = ids.map(id => cats.find(c => c.id === id)).filter(Boolean); if (next.length !== cats.length || next.every((c, i) => c.id === cats[i].id)) return drawList();
+  const old = cats; cats = next; drawList();
+  try { await store.write([[C_CONF, 'main', { categories: next }]]); toast('品項順序已儲存'); } catch (e) { cats = old; drawList(); toast(errMsg(e), true); }
 }
 async function saveCats() {
   const c = draft.map(x => ({ id: x.id, name: x.name.trim(), prefix: x.prefix.trim() || x.name.trim().slice(0, 1), mode: x.mode, keywords: x.keywords.trim() }));
@@ -883,7 +911,7 @@ const LB_PRE = {
 const lbDef = () => ({ pre: 'cut', ...LB_PRE.cut, cat: true, dim: true, note: false, origin: false, loc: false });
 function lbWidth(t, bold) { const x = (lbWidth.c ||= document.createElement('canvas').getContext('2d')); x.font = `${bold ? 700 : 400} 100px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; return x.measureText(t).width / 100; }
 function labelHtml(i, o, pos = '') { // 字級依標籤大小自動調整，編號最大
-  const pad = Math.max(1.2, Math.min(o.w, o.h) * .06, o.kind === 'a4' && Math.min(o.left, o.top) < 4 && Math.min(o.w, o.h) > 25 ? 4.5 : 0), W = o.w - pad * 2 - .6, H = o.h - pad * 2 - .4, c = catOf(i.cat).name;
+  const pad = Math.max(1.2, Math.min(o.w, o.h) * .06, o.kind === 'a4' && Math.min(o.left, o.top) < 4 && Math.min(o.w, o.h) > 25 ? 4.5 : 0), W = o.w - pad * 2 - .6, H = o.h - pad * 2 - .4, c = bareName(catOf(i.cat).name);
   const d = dimText(i).replace(/<br>/g, '　').replace(/<[^>]+>/g, ''), ls = [];
   if (o.cat) ls.push([c, 0]); if (o.dim && d !== '未填尺寸') ls.push([d, 1]);
   if (o.note && i.note) ls.push([i.note, 0]); if (o.origin && i.origin) ls.push(['來自：' + i.origin, 0]); if (o.loc && i.location) ls.push(['位置：' + i.location, 0]);
@@ -978,6 +1006,7 @@ const ACT = {
   zoom: d => zoomRow(d.id), closezoom: (d, el) => { el.closest('.modal').remove(); drawRows(); },
   big: (d, el) => { const z = el.classList.toggle('zoomed'); if (z) { el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; } },
   selgroup: d => { const l = d.ids.split(','), all = l.every(i => sel.has(i)); l.forEach(i => all ? sel.delete(i) : sel.add(i)); drawList(); },
+  catup: d => moveCat(+d.i, +d.i - 1), catdown: d => moveCat(+d.i, +d.i + 1),
   addcat: () => { draft.push({ id: 'c' + uid(), name: '', prefix: '', mode: 'box', keywords: '' }); drawCats(); $('.crow:last-child [data-k=name]').focus(); }, delcat: d => { draft.splice(d.i, 1); drawCats(); }, savecats: saveCats
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) ACT[el.dataset.a]?.(el.dataset, el, e); });
@@ -989,6 +1018,8 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.drop label')) { e.preventDefault(); e.target.querySelector('input').click(); } });
 addEventListener('beforeunload', e => { if (rows.length || impBusy) e.preventDefault(); });
+
+sortable($('#v-cats'), '.crow', '.grip', true, true, (els, el, cancel) => { const from = +el.dataset.i, to = els.indexOf(el); if (cancel || from === to) drawCats(); else moveCat(from, to); });
 
 /* ===== 試用範例 ===== */
 function startDemo() {
